@@ -2206,11 +2206,25 @@ except Exception as e:
     logging.exception(f"Error creating adaptive watch background_task {e}")
 
 
+def _no_store(response):
+    """Prevent the browser from serving a stale dashboard after a change.
+
+    The scenario list is rendered server-side from the database; without this
+    header a redirect after deleting a scenario (or a status change) can be
+    answered from the browser cache, so the operator sees the old list until a
+    manual reload.
+    """
+    response.headers["Cache-Control"] = "no-store, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+    return response
+
+
 @app.get("/platform/api/dashboard", response_class=JSONResponse)
 @app.get("/platform/dashboard", response_class=HTMLResponse)
 async def nebula_dashboard(request: Request, session: dict = Depends(get_session)):
     """
-    Render or return the dashboard view or API data for the current user.
+    Render the dashboard with the scenarios visible to the current user, or
+    return those scenarios as JSON for the dashboard API.
 
     Parameters:
         request (Request): FastAPI request object.
@@ -2241,7 +2255,7 @@ async def nebula_dashboard(request: Request, session: dict = Depends(get_session
         bool_completed = scenario_running["status"] == "completed"
     if scenarios:
         if request.url.path == "/platform/dashboard":
-            return templates.TemplateResponse(
+            return _no_store(templates.TemplateResponse(
                 "dashboard.html",
                 {
                     "request": request,
@@ -2254,23 +2268,23 @@ async def nebula_dashboard(request: Request, session: dict = Depends(get_session
                     "user_role": session.get("role"),
                     "user_data_store": user_data_store,
                 },
-            )
+            ))
         elif request.url.path == "/platform/api/dashboard":
             scenarios_as_dict = [dict(row) for row in scenarios]
-            return JSONResponse(scenarios_as_dict)
+            return _no_store(JSONResponse(scenarios_as_dict))
         else:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
     else:
         if request.url.path == "/platform/dashboard":
-            return templates.TemplateResponse(
+            return _no_store(templates.TemplateResponse(
                 "dashboard.html",
                 {
                     "request": request,
                     "user_logged_in": session.get("user"),
                 },
-            )
+            ))
         elif request.url.path == "/platform/api/dashboard":
-            return JSONResponse({"scenarios_status": "not found in database"})
+            return _no_store(JSONResponse({"scenarios_status": "not found in database"}))
         else:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
 
@@ -2567,7 +2581,7 @@ async def remove_scenario(scenario_name=None, user=None):
         None
     """
 
-    user_data = user_data_store[user]
+    user_data = user_data_store.setdefault(user, UserData())
 
     if settings.advanced_analytics:
         logging.info("Advanced analytics enabled")
@@ -2575,7 +2589,12 @@ async def remove_scenario(scenario_name=None, user=None):
     user_data.nodes_registration.pop(scenario_name, None)
     await remove_nodes_by_scenario_name(scenario_name)
     await remove_scenario_by_name(scenario_name)
-    await remove_note(scenario_name)
+    try:
+        await remove_note(scenario_name)
+    except Exception:
+        # The scenario is already deleted from the database; a leftover note
+        # must not turn a successful deletion into an error.
+        logging.exception(f"Could not remove the note of scenario {scenario_name}; the row is already deleted")
 
 
 @app.get("/platform/dashboard/{scenario_name}/relaunch")
@@ -2796,7 +2815,11 @@ def _smac_deps():
     # Catálogo de páginas derivado de las rutas reales de esta app: el chat
     # ofrece botones hacia ellas sin mantener una lista fija de destinos.
     from nebula.frontend.pages import build_page_catalog
-    from nebula.frontend.smac_chat import resolve_gemini_key
+    from nebula.frontend.smac_chat import resolve_gemini_keys
+
+    gemini_keys = resolve_gemini_keys(
+        os.environ.get("GEMINI_API_KEY", "") or os.environ.get("GOOGLE_API_KEY", "")
+    )
 
     return SmacDeps(
         config_dir=config_dir,
@@ -2807,9 +2830,7 @@ def _smac_deps():
         controller_base_url=controller_base_url(),
         controller_token=_controller_token(),
         controller_name=os.environ.get("NEBULA_CONTROLLER_NAME", ""),
-        api_key=resolve_gemini_key(
-            os.environ.get("GEMINI_API_KEY", "") or os.environ.get("GOOGLE_API_KEY", "")
-        ),
+        api_key="\n".join(gemini_keys),
         chat_model=os.environ.get("SMAC_CHAT_MODEL", SMAC_CHAT_MODEL),
         chat_effort=os.environ.get("SMAC_CHAT_REASONING_EFFORT", SMAC_REASONING_EFFORT),
         timeout_s=float(os.environ.get("SMAC_TIMEOUT_S", str(SMAC_TIMEOUT_S))),
@@ -2849,7 +2870,7 @@ async def smac_chat_message(request: Request, session: dict = Depends(get_sessio
     """
     Chat with the SMAC operator assistant about a scenario.
 
-    Body (JSON): {"message": str, "scenario": str, "request_id": str?, "node": str?}.
+    Body (JSON): {"message": str, "scenario": str, "page": str?, "request_id": str?, "node": str?}.
     Returns the assistant reply plus any proposed actions awaiting confirmation.
     """
     from nebula.frontend.smac_api import handle_ask
@@ -2868,6 +2889,7 @@ async def smac_chat_message(request: Request, session: dict = Depends(get_sessio
         (body.get("scenario") or "").strip(),
         request_id=body.get("request_id"),
         node=body.get("node"),
+        page=(body.get("page") or "").strip(),
     )
     if status_code == 429:
         raise HTTPException(status_code=429, detail=payload.get("error", "Rate limit exceeded"))
@@ -2963,6 +2985,24 @@ async def smac_panel_state(request: Request, session: dict = Depends(get_session
     if not scenario_name:
         raise HTTPException(status_code=400, detail="Query param 'scenario' is required")
     return get_panel_state(_smac_deps(), scenario_name, session.get("user"))
+
+
+@app.get("/platform/smac/lineage")
+async def smac_lineage(request: Request, session: dict = Depends(get_session)):
+    """
+    Resume lineage (ancestors) of a scenario, oldest first.
+
+    Query param: ``scenario``. The floating chat uses it to inherit the thread
+    only from the scenarios this one was derived from.
+    """
+    from nebula.frontend.smac_api import scenario_ancestors
+
+    if "user" not in session:
+        raise HTTPException(status_code=401)
+    scenario_name = (request.query_params.get("scenario") or "").strip()
+    if not scenario_name:
+        raise HTTPException(status_code=400, detail="Query param 'scenario' is required")
+    return scenario_ancestors(_smac_deps(), scenario_name)
 
 
 @app.get("/platform/api/smac/crew/trace")
@@ -3380,7 +3420,7 @@ async def assign_available_gpu(scenario_data, role):
     return scenario_data
 
 
-async def run_scenario(scenario_data: dict, role: str, user: str) -> None:
+async def run_scenario(scenario_data: dict, role: str, user: str) -> str:
     """
     Deploy a single scenario (physical / docker / process).
 
@@ -3388,6 +3428,9 @@ async def run_scenario(scenario_data: dict, role: str, user: str) -> None:
     • Then reserve GPU/CPU based on availability and role.
     • Call the controller to launch the scenario.
     • Record the necessary info to track node completion.
+
+    Returns:
+        str: The name of the launched scenario.
     """
     user_data = user_data_store[user]
 
@@ -3420,6 +3463,28 @@ async def run_scenario(scenario_data: dict, role: str, user: str) -> None:
         "condition": asyncio.Condition(),
     }
 
+    return scenario_name
+
+
+async def scenario_reached_terminal_status(scenario_name: str) -> bool:
+    """True when the controller no longer lists the scenario as running.
+
+    The controller closes a scenario as soon as the federation reaches its last
+    round, so this tells the orchestrator that the training ended even if the
+    final "done" report never arrived.
+    """
+    if not scenario_name:
+        return False
+    try:
+        scenario = await get_scenario_by_name(scenario_name)
+    except Exception as e:
+        logging.warning(f"Could not read status of scenario {scenario_name}: {e}")
+        return False
+    if not scenario:
+        return False
+    status = str(scenario.get("status") or "").strip().lower()
+    return status in ("completed", "finished")
+
 
 # Deploy the list of scenarios
 async def run_scenarios(role, user):
@@ -3440,9 +3505,16 @@ async def run_scenarios(role, user):
         for scenario_data in user_data.scenarios_list:
             user_data.finish_scenario_event.clear()
             logging.info(f"Running scenario {scenario_data['scenario_title']}")
-            await run_scenario(scenario_data, role, user)
+            scenario_name = await run_scenario(scenario_data, role, user)
             # Waits till the scenario is completed
             while not user_data.finish_scenario_event.is_set() and not user_data.stop_all_scenarios_event.is_set():
+                # The scenario closes itself when the rounds finish. Relying only
+                # on the "done" report would block the queue forever if that
+                # report is lost.
+                if await scenario_reached_terminal_status(scenario_name):
+                    logging.info(f"Scenario {scenario_name} reached its last round; releasing the queue")
+                    user_data.finish_scenario_event.set()
+                    break
                 await asyncio.sleep(_frontend_defaults.FINISH_POLL_S)  # §7
 
             # Wait until theres enough resources to launch the next scenario
