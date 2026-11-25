@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 import networkx as nx
 import numpy as np
 
-from nebula.core.role import Role
+from nebula.core.noderole import Role
 
 matplotlib.use("Agg")
 plt.switch_backend("Agg")

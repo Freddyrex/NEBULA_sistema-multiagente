@@ -309,7 +309,19 @@
             drawMessage(t("loadError"), "invalid JSON");
             return;
         }
+        stopPollingIfFinished(state && state.status);
         render();
+    }
+
+    /* La capacitación termina cuando la federación alcanza su última ronda.
+       Cuando el escenario ya está cerrado no tiene sentido seguir consultando
+       el estado: se detiene el refresco automático (el botón lo reactiva). */
+    function stopPollingIfFinished(status) {
+        const st = ((status || "") + "").toLowerCase();
+        if (st !== "completed" && st !== "finished") return false;
+        if (timer) { clearInterval(timer); timer = null; }
+        autoRefresh = false;
+        return true;
     }
 
     function setStatus(text, cls) {
@@ -362,6 +374,7 @@
             malicious: nodes.filter((n) => n && n.malicious).map((n) => n.idx),
             historic: isFallback, runtime_empty: isEmpty,
             selected_node: selected, node_ids: nodes.map((n) => n && n.idx),
+            lineage: (state.lineage || {}),
             findings_count: Array.isArray(state.findings) ? state.findings.length : 0,
             finding_types: Array.isArray(state.findings) ? state.findings.map((f) => f && f.type) : [],
             /* Chat flotante: sugerencias pendientes (para proponer/decidir sin

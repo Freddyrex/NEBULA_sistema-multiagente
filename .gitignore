@@ -7,11 +7,9 @@ __pycache__/
 *.so
 
 # Data escenarios reputation
-nebula/core/reputation/nebula_DFL_*
+app/config/nebula_DFL_*/
 
-# File uv.lock
-uv.lock
-
+# File uv.lock (versioned)
 # Distribution / packaging
 .Python
 docs/build/
@@ -187,11 +185,13 @@ gemini_apikey
 # Excepciones de documentación mínima para packaging/landing
 !README.md
 !CHANGELOG.md
+!INFORME_AVANCE_NEBULA.md
 
 # ADR y guía operativa de la capa multiagente (sí se versionan)
 !docs/adr/
 !docs/adr/*.md
 !docs/agentic-crew.md
+!docs/agentic-architecture.md
 
 # Capa de API / seguridad: versionada (contiene RBAC, JWT y validación; sin credenciales fijas)
 
@@ -205,3 +205,8 @@ informe_workshop5.tex
 *.key
 *.p12
 *.pfx
+
+# generated
+app/deployer.pid
+*.h5
+app/config/nebula_DFL_*/

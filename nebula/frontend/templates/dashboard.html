@@ -1,15 +1,16 @@
 {% extends "layout.html" %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', path='css/dashboard.css') }}">
+{% endblock %}
 {% block body %}
 {{ super() }}
 
-<link rel="stylesheet" href="{{ url_for('static', path='css/dashboard.css') }}">
-
 <!-- Modal confirm -->
-<div class="modal fade" id="confirm-modal" tabindex="-1" aria-labelledby="exampleModalLabel" aria-hidden="true">
+<div class="modal fade" id="confirm-modal" tabindex="-1" aria-labelledby="confirm-modal-label" aria-hidden="true">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <div class="modal-header border-bottom-0">
-                <h5 class="modal-title fw-bold"></h5>
+                <h5 class="modal-title fw-bold" id="confirm-modal-label"></h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div id="confirm-modal-body" class="modal-body px-4"></div>
@@ -22,11 +23,11 @@
 </div>
 
 <!-- Model info -->
-<div class="modal fade" id="info-modal" tabindex="-1" aria-labelledby="exampleModalLabel" aria-hidden="true">
+<div class="modal fade" id="info-modal" tabindex="-1" aria-labelledby="info-modal-label" aria-hidden="true">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <div class="modal-header border-bottom-0">
-                <h5 class="modal-title fw-bold">Information</h5>
+                <h5 class="modal-title fw-bold" id="info-modal-label">Information</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div id="info-modal-body" class="modal-body px-4"></div>
@@ -53,10 +54,13 @@
                         {% endif %}
 
                         {% if scenario_running %}
+                        {% set queue_pct = (scenarios_finished / scenarios_list_length) * 100 if scenarios_list_length > 0 else 0 %}
                         <div class="d-flex justify-content-center align-items-center gap-3 mb-4">
                             <div class="progress flex-grow-1" style="max-width: 300px;">
                                 <div class="progress-bar bg-primary" role="progressbar"
-                                     data-width="{{ (scenarios_finished / scenarios_list_length) * 100 if scenarios_list_length > 0 else 0 }}">
+                                     aria-label="Scenarios finished"
+                                     aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ queue_pct|round|int }}"
+                                     data-width="{{ queue_pct }}">
                                     {{ scenarios_finished }}/{{ scenarios_list_length }}
                                 </div>
                             </div>
@@ -165,32 +169,34 @@
                     <div class="card-body p-0">
                         <div class="table-responsive">
                             <table id="table-scenarios" class="table table-hover align-middle mb-0 text-center">
+                                <caption class="visually-hidden">Scenarios and their current status</caption>
                                 <thead class="bg-light">
                                     <tr>
                                         {% if user_role == "admin" %}
-                                        <th class="py-3"><i class="fa fa-user me-2"></i>User</th>
+                                        <th scope="col" class="py-3"><i class="fa fa-user me-2" aria-hidden="true"></i>User</th>
                                         {% endif %}
-                                        <th class="py-3"><i class="fa fa-heading me-2"></i>Title</th>
-                                        <th class="py-3"><i class="fa fa-clock-o me-2"></i>Start Time</th>
-                                        <th class="py-3"><i class="fa fa-microchip me-2"></i>Model</th>
-                                        <th class="py-3"><i class="fa fa-database me-2"></i>Dataset</th>
-                                        <th class="py-3"><i class="fa fa-sync me-2"></i>Rounds</th>
-                                        <th class="py-3"><i class="fa fa-info-circle me-2"></i>Status</th>
-                                        <th class="py-3"><i class="fa fa-cogs me-2"></i>Actions</th>
+                                        <th scope="col" class="py-3"><i class="fa fa-heading me-2" aria-hidden="true"></i>Title</th>
+                                        <th scope="col" class="py-3"><i class="fa fa-clock-o me-2" aria-hidden="true"></i>Start Time</th>
+                                        <th scope="col" class="py-3"><i class="fa fa-microchip me-2" aria-hidden="true"></i>Model</th>
+                                        <th scope="col" class="py-3"><i class="fa fa-database me-2" aria-hidden="true"></i>Dataset</th>
+                                        <th scope="col" class="py-3"><i class="fa fa-sync me-2" aria-hidden="true"></i>Rounds</th>
+                                        <th scope="col" class="py-3"><i class="fa fa-info-circle me-2" aria-hidden="true"></i>Status</th>
+                                        <th scope="col" class="py-3"><i class="fa fa-cogs me-2" aria-hidden="true"></i>Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {% for scenario in scenarios %}
-                                    <tr id="scenario-vars">
+                                    <tr data-scenario-name="{{ scenario.name }}"
+                                        data-scenario-status="{{ scenario.status or '' }}">
                                         {% if user_role == "admin" %}
-                                        <td id="username">{{ scenario.username|lower }}</td>
+                                        <td>{{ scenario.username|lower }}</td>
                                         {% endif %}
-                                        <td id="title">{{ scenario.title }}</td>
-                                        <td id="start_time">{{ scenario.start_time }}</td>
-                                        <td id="model">{{ scenario.model }}</td>
-                                        <td id="dataset">{{ scenario.dataset }}</td>
-                                        <td id="rounds">{{ scenario.rounds }}</td>
-                                        <td id="status">
+                                        <td>{{ scenario.title }}</td>
+                                        <td>{{ scenario.start_time }}</td>
+                                        <td>{{ scenario.model }}</td>
+                                        <td>{{ scenario.dataset }}</td>
+                                        <td>{{ scenario.rounds }}</td>
+                                        <td>
                                             {% if scenario.status == "running" %}
                                             <span class="badge bg-warning-subtle text-warning px-3 py-2 rounded-pill">
                                                 <i class="fa fa-spinner fa-spin me-1"></i>Running
@@ -206,76 +212,89 @@
                                             {% endif %}
                                         </td>
                                         <td>
-                                            <div class="d-flex justify-content-center gap-2">
+                                            <div class="d-flex flex-wrap justify-content-center gap-2">
                                                 <a href="{{ url_for('nebula_dashboard_monitor', scenario_name=scenario.name) }}"
-                                                    class="btn btn-sm btn-outline-dark" title="Monitor">
-                                                    <i class="fa fa-desktop"></i>
+                                                    class="btn btn-sm btn-outline-dark" title="Monitor"
+                                                    aria-label="Open monitor for {{ scenario.name }}">
+                                                    <i class="fa fa-desktop" aria-hidden="true"></i>
                                                 </a>
                                                 <a href="{{ url_for('nebula_dashboard_statistics', scenario_name=scenario.name) }}"
-                                                    class="btn btn-sm btn-outline-dark" title="Real-time metrics">
-                                                    <i class="fa fa-bar-chart"></i>
+                                                    class="btn btn-sm btn-outline-dark" title="Real-time metrics"
+                                                    aria-label="Open metrics for {{ scenario.name }}">
+                                                    <i class="fa fa-bar-chart" aria-hidden="true"></i>
                                                 </a>
                                                 <button id="note-btn-{{ scenario.name }}" title="Save Note"
+                                                    aria-label="Edit note for {{ scenario.name }}"
                                                     data-scenario-name="{{ scenario.name }}"
                                                     class="btn btn-sm btn-outline-dark">
-                                                    <i class="fa fa-sticky-note"></i>
+                                                    <i class="fa fa-sticky-note" aria-hidden="true"></i>
                                                 </button>
                                                 <button id="config-btn-{{ scenario.name }}" title="Scenario Config"
+                                                    aria-label="View configuration of {{ scenario.name }}"
                                                     data-scenario-name="{{ scenario.name }}"
                                                     class="btn btn-sm btn-outline-dark">
-                                                    <i class="fa fa-sliders"></i>
+                                                    <i class="fa fa-sliders" aria-hidden="true"></i>
                                                 </button>
                                                 <a href="{{ url_for('nebula_dashboard_smac_chat') }}?scenario={{ scenario.name }}"
-                                                    class="btn btn-sm btn-outline-dark" title="SMAC Chat">
-                                                    <i class="fa fa-comments"></i>
+                                                    class="btn btn-sm btn-outline-dark" title="SMAC Chat"
+                                                    aria-label="Open SMAC chat for {{ scenario.name }}">
+                                                    <i class="fa fa-comments" aria-hidden="true"></i>
                                                 </a>
                                                 {% if scenario.status == "running" %}
                                                 <a href="{{ url_for('nebula_stop_scenario', scenario_name=scenario.name, stop_all=False) }}"
-                                                    class="btn btn-sm btn-outline-danger" title="Stop scenario">
-                                                    <i class="fa fa-stop"></i>
+                                                    class="btn btn-sm btn-outline-danger" title="Stop scenario"
+                                                    aria-label="Stop {{ scenario.name }}">
+                                                    <i class="fa fa-stop" aria-hidden="true"></i>
                                                 </a>
                                                 {% elif scenario.status == "completed" or scenario.status == "finished" %}
                                                 <button type="button" title="Relaunch Scenario"
+                                                    aria-label="Relaunch {{ scenario.name }}"
                                                     data-scenario-name="{{ scenario.name }}"
                                                     data-scenario-title="{{ scenario.title }}"
                                                     class="btn btn-sm btn-outline-dark js-relaunch-btn">
-                                                    <i class="fa fa-rotate-left"></i>
+                                                    <i class="fa fa-rotate-left" aria-hidden="true"></i>
                                                 </button>
                                                 <button type="button" title="Delete Scenario"
+                                                    aria-label="Delete {{ scenario.name }}"
                                                     data-scenario-name="{{ scenario.name }}"
                                                     class="btn btn-sm btn-outline-danger js-remove-btn">
-                                                    <i class="fa fa-trash"></i>
+                                                    <i class="fa fa-trash" aria-hidden="true"></i>
                                                 </button>
                                                 {% else %}
                                                 <a href="{{ url_for('nebula_stop_scenario', scenario_name=scenario.name, stop_all=False) }}"
-                                                    class="btn btn-sm btn-outline-danger" title="Stop scenario">
-                                                    <i class="fa fa-stop"></i>
+                                                    class="btn btn-sm btn-outline-danger" title="Stop scenario"
+                                                    aria-label="Stop {{ scenario.name }}">
+                                                    <i class="fa fa-stop" aria-hidden="true"></i>
                                                 </a>
                                                 <a href="{{ url_for('nebula_stop_scenario', scenario_name=scenario.name, stop_all=True) }}"
-                                                    class="btn btn-sm btn-outline-danger" title="Stop scenario queue">
-                                                    <i class="fa fa-stop-circle"></i>
+                                                    class="btn btn-sm btn-outline-danger" title="Stop scenario queue"
+                                                    aria-label="Stop the queue at {{ scenario.name }}">
+                                                    <i class="fa fa-stop-circle" aria-hidden="true"></i>
                                                 </a>
                                                 {% endif %}
                                             </div>
                                         </td>
                                     </tr>
                                     <tr id="notes-row-{{ scenario.name }}" class="notes-row" style="display: none;">
-                                        <td colspan="8" class="p-3 bg-light">
+                                        <td colspan="{{ 8 if user_role == 'admin' else 7 }}" class="p-3 bg-light">
                                             <div class="d-flex gap-2">
                                                 <textarea id="notes-text-{{ scenario.name }}" class="form-control"
-                                                    rows="3" style="font-size: small;"></textarea>
+                                                    rows="3" style="font-size: small;"
+                                                    aria-label="Notes for {{ scenario.name }}"></textarea>
                                                 <button id="save-note-{{ scenario.name }}"
                                                     data-scenario-name="{{ scenario.name }}"
+                                                    aria-label="Save note for {{ scenario.name }}"
                                                     class="btn btn-dark save-note-btn">
-                                                    <i class="fa fa-save me-2"></i>
+                                                    <i class="fa fa-save" aria-hidden="true"></i>
                                                 </button>
                                             </div>
                                         </td>
                                     </tr>
                                     <tr id="config-row-{{ scenario.name }}" class="config-row" style="display: none;">
-                                        <td colspan="8" class="p-3 bg-light">
+                                        <td colspan="{{ 8 if user_role == 'admin' else 7 }}" class="p-3 bg-light">
                                             <textarea id="config-text-{{ scenario.name }}" class="form-control"
-                                                rows="20" style="font-size: small;"></textarea>
+                                                rows="20" style="font-size: small;"
+                                                aria-label="Configuration for {{ scenario.name }}"></textarea>
                                         </td>
                                     </tr>
                                     {% endfor %}
@@ -307,7 +326,7 @@
 <script type="module" src="{{ url_for('static', path='js/dashboard/dashboard.js') }}?v={{ static_v }}"></script>
 
 {% if scenario_running %}
-<div class="notification warning" style="position: fixed; top: 6rem; right: 2rem; z-index: 1000;">
+<div class="notification warning" role="status" style="position: fixed; top: 6rem; right: 2rem; z-index: 1000;">
     <div class="spinner"
         style="width: 1.5rem; height: 1.5rem; border: 3px solid rgba(255, 193, 7, 0.3); border-top-color: #ffc107; border-radius: 50%; animation: spin 1s linear infinite;">
     </div>

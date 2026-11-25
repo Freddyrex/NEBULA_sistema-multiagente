@@ -2,12 +2,12 @@ FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+ARG TZ=Etc/UTC
+ENV TZ=${TZ}
+
 RUN apt-get update && apt-get install -y tzdata \
     && ln -fs /usr/share/zoneinfo/${TZ} /etc/localtime \
     && dpkg-reconfigure -f noninteractive tzdata
-
-ARG TZ=Etc/UTC
-ENV TZ=${TZ}
 
 # Install python3.11.7
 RUN apt-get update && apt-get install -y software-properties-common

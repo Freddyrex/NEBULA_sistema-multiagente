@@ -1,11 +1,13 @@
 import ScenarioActions from './scenario-actions.js';
 import NotesManager from './notes-manager.js';
 import ConfigManager from './config-manager.js';
+import DashboardAutoRefresh from './auto-refresh.js';
 
 // Main Dashboard Module
 const Dashboard = {
     init() {
         this.initializeModules();
+        DashboardAutoRefresh.init();
         // Only show demo message if user is not logged in
         if (typeof window.userLoggedIn === 'boolean' && !window.userLoggedIn) {
             this.checkDemoMode();

@@ -29,15 +29,20 @@
     });
 
     on('click', '.mobile-nav-toggle', function(e) {
-      select('#navbar').classList.toggle('navbar-mobile')
-      this.classList.toggle('bi-list')
-      this.classList.toggle('bi-x')
+      const nav = select('#navbar')
+      const open = nav.classList.toggle('navbar-mobile')
+      this.setAttribute('aria-expanded', String(open))
+      this.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation')
+      const icon = this.querySelector('[aria-hidden]')
+      if (icon) icon.textContent = open ? '×' : '☰'
     })
 
     on('click', '.navbar .dropdown > a', function(e) {
-      if (select('#navbar').classList.contains('navbar-mobile')) {
-        e.preventDefault()
-        this.nextElementSibling.classList.toggle('dropdown-active')
+      e.preventDefault()
+      const isMobile = select('#navbar').classList.contains('navbar-mobile')
+      if (isMobile) {
+        const expanded = this.nextElementSibling.classList.toggle('dropdown-active')
+        this.setAttribute('aria-expanded', String(expanded))
       }
     }, true)
 

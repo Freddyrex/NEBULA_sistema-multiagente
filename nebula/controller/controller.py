@@ -12,7 +12,7 @@ from typing import Annotated
 import aiohttp
 import psutil
 import uvicorn
-from fastapi import Body, Depends, FastAPI, File, Header, HTTPException, Path, Request, UploadFile, status
+from fastapi import APIRouter, Body, Depends, FastAPI, File, Header, HTTPException, Path, Request, UploadFile, status
 from fastapi.concurrency import asynccontextmanager
 
 from nebula.config.defaults import (
@@ -25,7 +25,12 @@ from nebula.config.defaults import (
     node_ips,
 )
 from nebula.controller.api import include_api, init_api
-from nebula.controller.database import scenario_set_all_status_to_finished, scenario_set_status_to_finished
+from nebula.controller.database import (
+    check_scenario_federation_completed,
+    scenario_set_all_status_to_finished,
+    scenario_set_status_to_completed,
+    scenario_set_status_to_finished,
+)
 from nebula.controller.http_helpers import remote_get, remote_post_form
 from nebula.utils import DockerUtils
 
@@ -290,12 +295,14 @@ async def lifespan(app: FastAPI):
 
 
 # Initialize FastAPI app outside the Controller class
-app = FastAPI(lifespan=lifespan, dependencies=[Depends(require_controller_token)])
-include_api(app)  # /public, /auth, /users, /experiments
+app = FastAPI(lifespan=lifespan)
+ctrl = APIRouter(dependencies=[Depends(require_controller_token)])
+# Endpoints are registered on ctrl below; routers are included at the end of
+# this module so every @ctrl route is already defined.
 
 
 # Define endpoints outside the Controller class
-@app.get("/")
+@ctrl.get("/")
 async def read_root():
     """
     Root endpoint of the NEBULA Controller API.
@@ -306,7 +313,7 @@ async def read_root():
     return {"message": "Welcome to the NEBULA Controller API"}
 
 
-@app.get("/status")
+@ctrl.get("/status")
 async def get_status():
     """
     Check the status of the NEBULA Controller API.
@@ -317,7 +324,7 @@ async def get_status():
     return {"status": "NEBULA Controller API is running"}
 
 
-@app.get("/resources")
+@ctrl.get("/resources")
 async def get_resources():
     """
     Get system resource usage including RAM and GPU memory usage.
@@ -359,7 +366,7 @@ async def get_resources():
     }
 
 
-@app.get("/least_memory_gpu")
+@ctrl.get("/least_memory_gpu")
 async def get_least_memory_gpu():
     """
     Identify the GPU with the highest memory usage above a threshold (50%).
@@ -401,7 +408,7 @@ async def get_least_memory_gpu():
     }
 
 
-@app.get("/available_gpus/")
+@ctrl.get("/available_gpus/")
 async def get_available_gpu():
     """
     Get the list of GPUs with memory usage below 5%.
@@ -496,7 +503,7 @@ def validate_physical_fields(data: dict):
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@app.post("/scenarios/run")
+@ctrl.post("/scenarios/run")
 async def run_scenario(
     scenario_data: dict = Body(..., embed=True), role: str = Body(..., embed=True), user: str = Body(..., embed=True)
 ):
@@ -554,7 +561,7 @@ async def run_scenario(
     return scenarioManagement.scenario_name
 
 
-@app.post("/scenarios/stop")
+@ctrl.post("/scenarios/stop")
 async def stop_scenario(
     scenario_name: str = Body(..., embed=True),
     username: str = Body(..., embed=True),
@@ -596,7 +603,7 @@ async def stop_scenario(
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
-@app.post("/scenarios/remove")
+@ctrl.post("/scenarios/remove")
 async def remove_scenario(
     scenario_name: str = Body(..., embed=True),
 ):
@@ -623,15 +630,21 @@ async def remove_scenario(
 
     try:
         remove_scenario_by_name(scenario_name)
+    except Exception:
+        logging.exception(f"Error removing scenario {scenario_name} from the database")
+        raise HTTPException(status_code=500, detail="Internal server error") from None
+
+    try:
         ScenarioManagement.remove_files_by_scenario(scenario_name)
-    except Exception as e:
-        logging.exception(f"Error removing scenario {scenario_name}: {e}")
-        raise HTTPException(status_code=500, detail="Internal server error")
+    except Exception:
+        # The database is the source of truth: the scenario is already gone, so a
+        # leftover file must not turn a successful deletion into an error.
+        logging.exception(f"Could not remove the files of scenario {scenario_name}; the row is already deleted")
 
     return {"message": f"Scenario {scenario_name} removed successfully"}
 
 
-@app.get("/scenarios/{user}/{role}")
+@ctrl.get("/scenarios/{user}/{role}")
 async def get_scenarios(
     user: Annotated[str, Path(regex="^[a-zA-Z0-9_-]+$", min_length=1, max_length=50, description="Valid username")],
     role: Annotated[str, Path(regex="^[a-zA-Z0-9_-]+$", min_length=1, max_length=50, description="Valid role")],
@@ -661,7 +674,7 @@ async def get_scenarios(
     return {"scenarios": scenarios, "scenario_running": scenario_running}
 
 
-@app.post("/scenarios/update")
+@ctrl.post("/scenarios/update")
 async def update_scenario(
     scenario_name: str = Body(..., embed=True),
     start_time: str = Body(..., embed=True),
@@ -706,7 +719,7 @@ async def update_scenario(
     return {"message": f"Scenario {scenario_name} updated successfully"}
 
 
-@app.post("/scenarios/set_status_to_finished")
+@ctrl.post("/scenarios/set_status_to_finished")
 async def set_scenario_status_to_finished(
     scenario_name: str = Body(..., embed=True), all: bool = Body(False, embed=True)
 ):
@@ -720,8 +733,6 @@ async def set_scenario_status_to_finished(
     Returns:
         dict: A message confirming the operation.
     """
-    from nebula.controller.database import scenario_set_all_status_to_finished, scenario_set_status_to_finished
-
     try:
         if all:
             scenario_set_all_status_to_finished()
@@ -734,7 +745,7 @@ async def set_scenario_status_to_finished(
     return {"message": f"Scenario {scenario_name} status set to finished successfully"}
 
 
-@app.get("/scenarios/running")
+@ctrl.get("/scenarios/running")
 async def get_running_scenario(get_all: bool = False):
     """
     Retrieves the currently running scenario(s).
@@ -754,7 +765,7 @@ async def get_running_scenario(get_all: bool = False):
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
-@app.get("/scenarios/check/{role}/{scenario_name}")
+@ctrl.get("/scenarios/check/{role}/{scenario_name}")
 async def check_scenario(
     role: Annotated[str, Path(regex="^[a-zA-Z0-9_-]+$", min_length=1, max_length=50, description="Valid role")],
     scenario_name: Annotated[
@@ -781,7 +792,7 @@ async def check_scenario(
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
-@app.get("/scenarios/{scenario_name}")
+@ctrl.get("/scenarios/{scenario_name}")
 async def get_scenario_by_name(
     scenario_name: Annotated[
         str, Path(regex="^[a-zA-Z0-9_-]+$", min_length=1, max_length=50, description="Valid scenario name")
@@ -807,7 +818,7 @@ async def get_scenario_by_name(
     return scenario
 
 
-@app.get("/nodes/{scenario_name}")
+@ctrl.get("/nodes/{scenario_name}")
 async def list_nodes_by_scenario_name(
     scenario_name: Annotated[
         str, Path(regex="^[a-zA-Z0-9_-]+$", min_length=1, max_length=50, description="Valid scenario name")
@@ -833,7 +844,20 @@ async def list_nodes_by_scenario_name(
     return nodes
 
 
-@app.post("/nodes/{scenario_name}/update")
+def _mark_scenario_completed_if_done(scenario_name: str) -> None:
+    """Flip a scenario to ``completed`` once every node reached its rounds.
+
+    Called after each node update and when a node reports ``done`` so the
+    transition never depends on the dashboard list being opened. Never raises.
+    """
+    try:
+        if check_scenario_federation_completed(scenario_name):
+            scenario_set_status_to_completed(scenario_name)
+    except Exception:
+        logging.exception("Error marking scenario %s as completed", scenario_name)
+
+
+@ctrl.post("/nodes/{scenario_name}/update")
 async def update_nodes(
     scenario_name: Annotated[
         str,
@@ -882,6 +906,7 @@ async def update_nodes(
     )
 
     config["timestamp"] = str(timestamp)
+    config.pop("controller_token", None)
 
     async with aiohttp.ClientSession() as session, session.post(
         url, json=config, headers=_frontend_service_headers()
@@ -889,12 +914,15 @@ async def update_nodes(
         if response.status == 200:
             return await response.json()
         else:
-            raise HTTPException(status_code=response.status, detail="Error posting data")
+            logging.warning(
+                "Frontend node update returned %s for scenario %s",
+                response.status,
+                scenario_name,
+            )
+            return {"message": "Nodes updated in database; frontend notification failed", "status": "accepted"}
 
-    return {"message": "Nodes updated successfully in the database"}
 
-
-@app.post("/nodes/{scenario_name}/done")
+@ctrl.post("/nodes/{scenario_name}/done")
 async def node_done(
     scenario_name: Annotated[
         str,
@@ -914,6 +942,11 @@ async def node_done(
 
     Returns the response from the frontend or raises an HTTPException if it fails.
     """
+    # Mark the scenario completed as soon as the last node reports done. This
+    # must not depend on the dashboard list being opened, otherwise the status
+    # stays "running" forever while the live view keeps polling.
+    _mark_scenario_completed_if_done(scenario_name)
+
     url = f"{_frontend_base_url()}/platform/dashboard/{scenario_name}/node/done"
 
     data = await request.json()
@@ -926,10 +959,8 @@ async def node_done(
         else:
             raise HTTPException(status_code=response.status, detail="Error posting data")
 
-    return {"message": "Nodes done"}
 
-
-@app.post("/nodes/remove")
+@ctrl.post("/nodes/remove")
 async def remove_nodes_by_scenario_name(scenario_name: str = Body(..., embed=True)):
     """
     Endpoint to remove all nodes associated with a scenario.
@@ -950,7 +981,7 @@ async def remove_nodes_by_scenario_name(scenario_name: str = Body(..., embed=Tru
     return {"message": f"Nodes for scenario {scenario_name} removed successfully"}
 
 
-@app.get("/notes/{scenario_name}")
+@ctrl.get("/notes/{scenario_name}")
 async def get_notes_by_scenario_name(
     scenario_name: Annotated[
         str, Path(regex="^[a-zA-Z0-9_-]+$", min_length=1, max_length=50, description="Valid scenario name")
@@ -975,7 +1006,7 @@ async def get_notes_by_scenario_name(
     return notes
 
 
-@app.post("/notes/update")
+@ctrl.post("/notes/update")
 async def update_notes_by_scenario_name(scenario_name: str = Body(..., embed=True), notes: str = Body(..., embed=True)):
     """
     Endpoint to update notes for a given scenario.
@@ -997,7 +1028,7 @@ async def update_notes_by_scenario_name(scenario_name: str = Body(..., embed=Tru
     return {"message": f"Notes for scenario {scenario_name} updated successfully"}
 
 
-@app.post("/notes/remove")
+@ctrl.post("/notes/remove")
 async def remove_notes_by_scenario_name(scenario_name: str = Body(..., embed=True)):
     """
     Endpoint to remove notes associated with a scenario.
@@ -1018,7 +1049,7 @@ async def remove_notes_by_scenario_name(scenario_name: str = Body(..., embed=Tru
     return {"message": f"Notes for scenario {scenario_name} removed successfully"}
 
 
-@app.get("/user/list")
+@ctrl.get("/user/list")
 async def list_users_controller(all_info: bool = False):
     """
     Endpoint to list all users in the database.
@@ -1040,7 +1071,7 @@ async def list_users_controller(all_info: bool = False):
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Error retrieving users: {e}")
 
 
-@app.get("/users/roles")
+@ctrl.get("/users/roles")
 async def get_users_roles_controller():
     """
     Endpoint to resolve who administers the platform, according to the database.
@@ -1067,7 +1098,7 @@ async def get_users_roles_controller():
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Error retrieving user roles: {e}")
 
 
-@app.get("/user/{scenario_name}")
+@ctrl.get("/user/{scenario_name}")
 async def get_user_by_scenario_name(
     scenario_name: Annotated[
         str, Path(regex="^[a-zA-Z0-9_-]+$", min_length=1, max_length=50, description="Valid scenario name")
@@ -1092,7 +1123,7 @@ async def get_user_by_scenario_name(
     return user
 
 
-@app.get("/discover-vpn")
+@ctrl.get("/discover-vpn")
 async def discover_vpn():
     """
     Return node addresses from the static registry (NEBULA_NODES or
@@ -1103,12 +1134,12 @@ async def discover_vpn():
     """
     try:
         return {"ips": node_ips(), "nodes": load_node_registry()}
-    except Exception as e:
+    except Exception:
         logging.exception("Error discovering nodes")
         raise HTTPException(status_code=500, detail="No nodes discovered")
 
 
-@app.get("/physical/run/{ip}", tags=["physical"])
+@ctrl.get("/physical/run/{ip}", tags=["physical"])
 async def physical_run(ip: str):
     status, data = await remote_get(ip, "/run/")
 
@@ -1119,7 +1150,7 @@ async def physical_run(ip: str):
     raise HTTPException(status_code=status, detail=data)
 
 
-@app.get("/physical/stop/{ip}", tags=["physical"])
+@ctrl.get("/physical/stop/{ip}", tags=["physical"])
 async def physical_stop(ip: str):
     status, data = await remote_get(ip, "/stop/")
     if status == 200:
@@ -1129,7 +1160,7 @@ async def physical_stop(ip: str):
     raise HTTPException(status_code=status, detail=data)
 
 
-@app.put("/physical/setup/{ip}", tags=["physical"],
+@ctrl.put("/physical/setup/{ip}", tags=["physical"],
          status_code=status.HTTP_201_CREATED)
 async def physical_setup(
     ip: str,
@@ -1162,7 +1193,7 @@ async def physical_setup(
 # ──────────────────────────────────────────────────────────────
 # Physical · single-node state
 # ──────────────────────────────────────────────────────────────
-@app.get("/physical/state/{ip}", tags=["physical"])
+@ctrl.get("/physical/state/{ip}", tags=["physical"])
 async def get_physical_node_state(ip: str):
     """
     Query a single Raspberry Pi (or other node) for its training state.
@@ -1199,7 +1230,7 @@ async def get_physical_node_state(ip: str):
 # ──────────────────────────────────────────────────────────────
 # Physical · aggregate state for an entire scenario
 # ──────────────────────────────────────────────────────────────
-@app.get("/physical/scenario-state/{scenario_name}", tags=["physical"])
+@ctrl.get("/physical/scenario-state/{scenario_name}", tags=["physical"])
 async def get_physical_scenario_state(scenario_name: str):
     """
     Check the training state of *every* physical node assigned to a scenario.
@@ -1249,7 +1280,7 @@ async def get_physical_scenario_state(scenario_name: str):
     }
 
 
-@app.post("/user/add")
+@ctrl.post("/user/add")
 async def add_user_controller(user: str = Body(...), password: str = Body(...), role: str = Body(...)):
     """
     Endpoint to add a new user to the database.
@@ -1273,7 +1304,7 @@ async def add_user_controller(user: str = Body(...), password: str = Body(...), 
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Error adding user")
 
 
-@app.post("/user/delete")
+@ctrl.post("/user/delete")
 async def remove_user_controller(user: str = Body(..., embed=True)):
     """
     Controller endpoint that inserts a new user into the database.
@@ -1293,7 +1324,7 @@ async def remove_user_controller(user: str = Body(..., embed=True)):
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Error deleting user")
 
 
-@app.post("/user/update")
+@ctrl.post("/user/update")
 async def update_user_controller(user: str = Body(...), password: str = Body(...), role: str = Body(...)):
     """
     Controller endpoint that modifies a user of the database.
@@ -1317,7 +1348,7 @@ async def update_user_controller(user: str = Body(...), password: str = Body(...
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Error updating user")
 
 
-@app.post("/user/verify")
+@ctrl.post("/user/verify")
 async def verify_user_controller(user: str = Body(...), password: str = Body(...)):
     """
     Endpoint to verify user credentials.
@@ -1343,6 +1374,12 @@ async def verify_user_controller(user: str = Body(...), password: str = Body(...
         logging.exception("Error verifying user")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Error verifying user")
 
+
+# Register all protected controller routes and the JWT API. Protected routes are
+# added first so their static paths take precedence over the API's parametric
+# ones (e.g. /users/roles vs /users/{user_id}).
+app.include_router(ctrl)
+include_api(app)  # /public, /auth, /users, /experiments (JWT API, no token)
 
 if __name__ == "__main__":
     # Parse args from command line

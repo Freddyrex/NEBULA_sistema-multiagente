@@ -176,6 +176,7 @@ class Scenario:
         # Sprint 6 (agente adaptativo): reanudación enlazada. from_scenario es
         # alias de lectura de parent_scenario (algunos clientes lo envían así).
         from_scenario=None,
+        network_disconnection_level="leve",
         # Fase 4 (SMAC Copilot): linaje del borrador y pista de topología. Los
         # acepta el constructor para que el POST de creación con `?draft` no
         # falle; topology_hint es de solo lectura de la UI (no debe persistir).
@@ -326,6 +327,7 @@ class Scenario:
         self.parent_scenario = parent_scenario or from_scenario
         self.checkpoint_args = checkpoint_args if isinstance(checkpoint_args, dict) else {}
         self.resume_from = resume_from if isinstance(resume_from, dict) else {}
+        self.network_disconnection_level = network_disconnection_level or "leve"
 
     def attack_node_assign(
         self,
@@ -803,6 +805,9 @@ class ScenarioManagement:
             else:
                 participant_config["network_args"]["port"] = int(node_config["port"])
             participant_config["network_args"]["simulation"] = self.scenario.network_simulation
+            participant_config["network_args"]["disconnection_level"] = getattr(
+                self.scenario, "network_disconnection_level", "leve"
+            )
             participant_config["device_args"]["idx"] = node_config["id"]
             participant_config["device_args"]["start"] = node_config["start"]
             participant_config["device_args"]["role"] = node_config["role"]
@@ -1177,6 +1182,9 @@ class ScenarioManagement:
             with open(f"{self.config_dir}/participant_" + str(i) + ".json") as f:
                 participant_config = json.load(f)
             participant_config["scenario_args"]["federation"] = self.scenario.federation
+            participant_config["scenario_args"]["controller_token"] = os.environ.get(
+                "NEBULA_CONTROLLER_TOKEN", ""
+            )
             participant_config["scenario_args"]["n_nodes"] = self.n_nodes + additional_nodes
             participant_config["network_args"]["neighbors"] = self.topologymanager.get_neighbors_string(i)
             participant_config["scenario_args"]["name"] = self.scenario_name
@@ -1540,6 +1548,7 @@ class ScenarioManagement:
                     "NVIDIA_DISABLE_REQUIRE": True,
                     "NEBULA_LOGS_DIR": "/nebula/app/logs/",
                     "NEBULA_CONFIG_DIR": "/nebula/app/config/",
+                    "NEBULA_CONTROLLER_TOKEN": os.environ.get("NEBULA_CONTROLLER_TOKEN", ""),
                 }
                 host_config = client.api.create_host_config(
                     binds=[f"{self.root_path}:/nebula", "/var/run/docker.sock:/var/run/docker.sock"],
@@ -1551,6 +1560,7 @@ class ScenarioManagement:
                 environment = {
                     "NEBULA_LOGS_DIR": "/nebula/app/logs/",
                     "NEBULA_CONFIG_DIR": "/nebula/app/config/",
+                    "NEBULA_CONTROLLER_TOKEN": os.environ.get("NEBULA_CONTROLLER_TOKEN", ""),
                 }
                 host_config = client.api.create_host_config(
                     binds=[f"{self.root_path}:/nebula", "/var/run/docker.sock:/var/run/docker.sock"],

@@ -20,12 +20,12 @@ from nebula.config.defaults import (
 )
 from nebula.core.utils.thermal_energy import (
     C_BASE_W,
+    CPU_TEMP_EST_TAG,
     ENERGY_EST_TAG,
     ENERGY_TOTAL_TAG,
     GPU_TEMP_EST_TAG,
     P_CPU_MAX_W,
     TEMP_SEED,
-    CPU_TEMP_EST_TAG,
     cpu_power_from_util,
     estimate_energy_physical,
     estimate_energy_total,
@@ -118,6 +118,26 @@ class Reporter:
             return self._cm
         else:
             return self._cm
+
+    def _controller_headers(self) -> dict[str, str]:
+        """Return the headers used to authenticate participant reports.
+
+        Returns:
+            dict[str, str]: JSON headers including the controller service token
+                when one is configured.
+        """
+        headers = {
+            "Content-Type": "application/json",
+            "User-Agent": f"NEBULA Participant {self.config.participant['device_args']['idx']}",
+        }
+        token = os.environ.get("NEBULA_CONTROLLER_TOKEN", "").strip()
+        if not token:
+            token = str(
+                self.config.participant.get("scenario_args", {}).get("controller_token", "")
+            ).strip()
+        if token:
+            headers["X-NEBULA-Token"] = token
+        return headers
 
     async def enqueue_data(self, name, value):
         """
@@ -212,10 +232,7 @@ class Reporter:
         """
         url = f"http://{self.config.participant['scenario_args']['controller']}/nodes/{self.config.participant['scenario_args']['name']}/done"
         data = json.dumps({"idx": self.config.participant["device_args"]["idx"]})
-        headers = {
-            "Content-Type": "application/json",
-            "User-Agent": f"NEBULA Participant {self.config.participant['device_args']['idx']}",
-        }
+        headers = self._controller_headers()
         try:
             await self.__report_status_to_controller()
         except Exception as e:
@@ -308,10 +325,7 @@ class Reporter:
                 session.post(
                     self.url,
                     data=json.dumps(self.config.participant),
-                    headers={
-                        "Content-Type": "application/json",
-                        "User-Agent": f"NEBULA Participant {self.config.participant['device_args']['idx']}",
-                    },
+                    headers=self._controller_headers(),
                 ) as response,
             ):
                 if response.status != 200:

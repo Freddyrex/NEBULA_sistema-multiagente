@@ -3,9 +3,14 @@ html, body {
     margin: 0;
 }
 
+html {
+    scroll-behavior: smooth;
+}
+
 body {
-    font-family: 'JetBrains Mono';
-    color: #444444;
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: #3f3f46;
+    line-height: 1.55;
     display: flex;
     flex-direction: column;
 }
@@ -15,13 +20,35 @@ body {
 }
 
 a {
-    color: #ff9b7f;
+    color: #b03a12;
     text-decoration: none;
 }
 
 a:hover {
-    color: #ff6940;
-    text-decoration: none;
+    color: #8a2c0d;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid #ff6940;
+    outline-offset: 2px;
+}
+
+.skip-link {
+    position: absolute;
+    top: -40px;
+    left: 12px;
+    z-index: 10000;
+    padding: 0.5rem 0.9rem;
+    background: #1d2253;
+    color: #fff;
+    border-radius: 0 0 0.4rem 0.4rem;
+}
+
+.skip-link:focus {
+    top: 0;
+    color: #fff;
 }
 
 #preloader {
@@ -250,8 +277,16 @@ a:hover {
     font-size: 28px;
     cursor: pointer;
     display: none;
-    line-height: 0;
-    transition: 0.5s;
+    line-height: 1;
+    background: transparent;
+    border: 0;
+    padding: 0.25rem 0.4rem;
+    transition: color 0.3s;
+}
+
+.mobile-nav-toggle:hover,
+.mobile-nav-toggle:focus-visible {
+    color: #ffb59e;
 }
 
 @media (max-width: 991px) {
@@ -261,6 +296,15 @@ a:hover {
 
     .navbar ul {
         display: none;
+    }
+
+    #header .logo {
+        font-size: 24px;
+        letter-spacing: 1px;
+    }
+
+    #header .logo img {
+        max-height: 34px;
     }
 }
 
@@ -565,8 +609,12 @@ section {
     padding-top: 10px;
 }
 
-div {
-    text-align: justify;
+#footer a {
+    color: #ffb59e;
+}
+
+#footer a:hover {
+    color: #fff;
 }
 
 hr.styled {
@@ -903,31 +951,20 @@ td {
 }
 
 /* Update scenario-running-indicator to use new notification styles */
-.scenario-running-indicator {
-    position: fixed;
-    top: 6rem;
-    right: 2rem;
-    background: rgba(255, 255, 255, 0.95);
-    border-radius: 1rem;
-    padding: 1rem 1.5rem;
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-    z-index: 1000;
-    backdrop-filter: blur(8px);
-    border-left: 4px solid #ffc107;
-}
-
-.scenario-running-indicator .spinner {
-    width: 1.5rem;
-    height: 1.5rem;
-    border: 3px solid rgba(255, 193, 7, 0.3);
-    border-top-color: #ffc107;
-    border-radius: 50%;
-    animation: spin 1s linear infinite;
-}
-
 @keyframes spin {
     to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
 }

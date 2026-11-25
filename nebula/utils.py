@@ -74,6 +74,50 @@ class EnvUtils:
         return values
 
     @staticmethod
+    def persist_values(env_path, values):
+        """
+        Writes key/value pairs into a ``.env`` file without duplicating keys.
+
+        Existing lines for the supplied keys are replaced; missing keys are
+        appended. Unrelated lines and comments are preserved.
+
+        Args:
+            env_path (str): Path to the ``.env`` file.
+            values (dict): Mapping of environment variable names to values.
+
+        Returns:
+            bool: True if the file was written, False on failure.
+        """
+        try:
+            lines = []
+            if os.path.isfile(env_path):
+                with open(env_path) as f:
+                    lines = f.read().splitlines()
+
+            remaining = dict(values)
+            new_lines = []
+            for line in lines:
+                key = line.split("=", 1)[0].strip()
+                if key in remaining:
+                    new_lines.append(f"{key}={remaining.pop(key)}")
+                else:
+                    new_lines.append(line)
+            for key, value in remaining.items():
+                new_lines.append(f"{key}={value}")
+
+            with open(env_path, "w") as f:
+                f.write("\n".join(new_lines).rstrip("\n") + "\n")
+            try:
+                os.chmod(env_path, 0o600)
+            except OSError:
+                logging.debug(f"No se pudieron ajustar los permisos de {env_path}")
+        except OSError as e:
+            logging.warning(f"No se pudieron persistir variables en {env_path}: {e!s}")
+            return False
+        else:
+            return True
+
+    @staticmethod
     def persist_credentials(env_path, user, password, extra=None):
         """
         Writes the admin credentials into a ``.env`` file without duplicating keys.
@@ -94,30 +138,7 @@ class EnvUtils:
         wanted = {"NEBULA_DEFAULT_USER": user, "NEBULA_DEFAULT_PASSWORD": password}
         if extra:
             wanted.update(extra)
-        try:
-            lines = []
-            if os.path.isfile(env_path):
-                with open(env_path) as f:
-                    lines = f.read().splitlines()
-
-            remaining = dict(wanted)
-            new_lines = []
-            for line in lines:
-                key = line.split("=", 1)[0].strip()
-                if key in remaining:
-                    new_lines.append(f"{key}={remaining.pop(key)}")
-                else:
-                    new_lines.append(line)
-            for key, value in remaining.items():
-                new_lines.append(f"{key}={value}")
-
-            with open(env_path, "w") as f:
-                f.write("\n".join(new_lines).rstrip("\n") + "\n")
-        except OSError as e:
-            logging.warning(f"No se pudieron persistir las credenciales en {env_path}: {e!s}")
-            return False
-        else:
-            return True
+        return EnvUtils.persist_values(env_path, wanted)
 
 
 class SocketUtils:

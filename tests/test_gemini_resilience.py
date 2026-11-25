@@ -93,6 +93,7 @@ def test_shrink_small_state_passthrough_and_invalid():
 
 # --- transporte Gemini (smac_gemini) ------------------------------------------
 
+import nebula.core.smac_gemini as smac_gemini  # noqa: E402
 from nebula.core.smac_gemini import (  # noqa: E402
     _build_request_body,
     _thinking_config,
@@ -212,7 +213,7 @@ def _completion(handler, **kwargs):
         return asyncio.run(
             gemini_json_completion(
                 messages=_MESSAGES,
-                model="gemini-3.5-flash",
+                model=kwargs.pop("model", "gemini-3.5-flash"),
                 api_key="AQ.test",
                 response_format=_FORMAT,
                 http_client=client,
@@ -271,6 +272,25 @@ def test_429_retries_then_succeeds():
     data = _completion(handler)
     assert data == {"reply": "ok"}
     assert calls["n"] == 2
+
+
+def test_429_uses_configured_fallback_model_after_primary_retries(monkeypatch):
+    monkeypatch.setenv("SMAC_GEMINI_FALLBACK_MODEL", "gemini-3.1-flash-lite")
+    monkeypatch.setattr(smac_gemini, "GEMINI_RETRY_DELAYS", (0, 0))
+    monkeypatch.setattr(smac_gemini.random, "uniform", lambda _start, _end: 0)
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        if "/models/gemini-3.5-flash:" in str(request.url):
+            return httpx.Response(429, json={"error": {"code": 429, "message": "quota exceeded"}})
+        return _ok_body('{"reply": "fallback"}')
+
+    data = _completion(handler)
+
+    assert data == {"reply": "fallback"}
+    assert len(calls) == 4
+    assert calls[-1].endswith("/models/gemini-3.1-flash-lite:generateContent")
 
 
 def test_invalid_json_retries_then_none():

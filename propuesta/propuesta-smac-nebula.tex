@@ -1,0 +1,290 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Propuesta — AFAS sobre NEBULA (lineamientos de pdf/propuesta_proyecto.pdf
+% y pdf/Revision_Bibliografica_SMA_FL_2026-2.pdf).
+% Secciones exigidas: 1, 4.1, 4.2, 4.3, 5.1, 5.2, 6.1 y 9.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usetikzlibrary{shapes,arrows,positioning,fit}
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+
+\title{Multi-Agent System for Dynamic Selection and Switching of Federated Learning Architectures in Heterogeneous Environments (AFAS on NEBULA)}
+
+\author{\IEEEauthorblockN{Freddy Gabriel Valenzuela Hurtado}
+\IEEEauthorblockA{Universidad Yachay Tech, Urcuqu\'i, Ecuador\\Propuesta de proyecto -- 14 de octubre de 2026\\\texttt{fgvalenzuelah5@gmail.com}}
+}
+
+\maketitle
+
+% El enunciado no exige Abstract (2) ni Keywords (3) para la propuesta.
+
+\section{Title}
+\label{sec:title}
+\textbf{T\'itulo (ES):} Sistema Multi-Agente para la Selecci\'on y Conmutaci\'on Din\'amica de Arquitecturas de Aprendizaje Federado en Entornos Heterog\'eneos (AFAS sobre NEBULA). \textbf{Title (EN):} as above. La contribuci\'on es un selector multi-agente en tiempo de ejecuci\'on entre {KEEP, CenFL, SDFL, DFL} con costo de transici\'on expl\'icito, hist\'eresis y protocolo de preservaci\'on de estado, implementado sobre la plataforma NEBULA.
+
+\section{Problem Statement}
+\label{sec:problem}
+
+\subsection*{4.1 Problem Statement}
+El Internet de las Cosas conectar\'a hasta 40 mil millones de dispositivos hacia 2030, generando unos 200 zettabytes anuales~\cite{baduwal2026}. El aprendizaje centralizado no escala a esa realidad por sobrecarga de comunicaci\'on, latencia, ancho de banda y regulaciones como GDPR. El Aprendizaje Federado (FL) permite entrenar un modelo compartido sin intercambiar datos crudos, preservando privacidad y reduciendo cuellos de botella, con aplicaciones en medicina, finanzas y sistemas m\'oviles~\cite{baduwal2026}.
+
+Sin embargo, el FL enfrenta heterogeneidad estad\'istica (non-IID) y de sistema, sobrecarga de c\'omputo, cuellos de botella de comunicaci\'on, selecci\'on de clientes, agregaci\'on y privacidad~\cite{baduwal2026,kairouz2021}. En despliegues reales de borde las condiciones cambian constantemente: capacidades distintas por dispositivo, p\'erdida de conexi\'on y nodos lentos (\textit{stragglers}) que determinan la duraci\'on de cada ronda. Fijar la topolog\'ia (centralizada, descentralizada o jer\'arquica) y la estrategia de agregaci\'on \textit{antes} de entrenar y mantenerlas est\'aticas~\cite{martinez2023survey,kairouz2021} vuelve al sistema fr\'agil frente a esa variabilidad.
+
+Los enfoques adaptativos existentes optimizan una sola decisi\'on dentro de una arquitectura fija: selecci\'on de clientes con RL (p.~ej.\ FAVOR~\cite{wang2020favor}, FedMarl~\cite{zhang2022fedmarl}) o asignaci\'on de recursos, sin reconfigurar el paradigma de federaci\'on en tiempo de ejecuci\'on. Las propuestas recientes con LLM para orquestaci\'on FL~\cite{jarczewski2026} a\'un son pruebas de concepto no integradas a plataformas DFL reales. Esta brecha motiva la propuesta: dise\~nar e implementar sobre NEBULA~\cite{martinez2025nebula} un sistema multi-agente adaptativo que combine una capa de decisi\'on MDP/RL con razonamiento LLM para \textbf{conmutar topolog\'ias (CenFL/SDFL/DFL), ajustar el algoritmo de agregaci\'on y gestionar \textit{stragglers} en tiempo real}.
+
+\section{Objectives}
+\label{sec:objectives}
+
+\subsection*{4.2 Objectives}
+
+\textbf{Objetivo general.} Dise\~nar y evaluar un sistema multi-agente capaz de seleccionar y conmutar din\'amicamente entre arquitecturas centralizadas, semi-descentralizadas y descentralizadas de aprendizaje federado, utilizando informaci\'on del aprendizaje, la comunicaci\'on y los recursos, e incorporando expl\'icitamente el costo y la estabilidad de las transiciones.
+
+\textbf{Objetivos espec\'ificos.}
+\begin{enumerate}
+\item Caracterizar mediante experimentaci\'on los \textit{trade-offs} de CenFL, SDFL y DFL bajo heterogeneidad de datos, c\'omputo, comunicaci\'on y disponibilidad.
+\item Definir un modelo de estado y una funci\'on multiobjetivo que permitan estimar la conveniencia de cada arquitectura y su costo de transici\'on.
+\item Dise\~nar un SMA con agentes especializados y un mecanismo de coordinaci\'on para seleccionar el modo de federaci\'on en tiempo de ejecuci\'on.
+\item Implementar un protocolo de cambio arquitect\'onico que preserve el estado del aprendizaje y limite oscilaciones mediante factibilidad, hist\'eresis y \textit{dwell time}.
+\item Comparar el enfoque contra arquitecturas est\'aticas, heur\'isticas y un controlador adaptativo \'unico en escenarios reproducibles y, al menos parcialmente, en dispositivos edge.
+\end{enumerate}
+
+\section{Justification / Motivation}
+\label{sec:justification}
+
+\subsection*{4.3 Justification / Motivation}
+La relevancia es triple. Primero, la evidencia reciente confirma que ninguna arquitectura domina en todo contexto: la comparaci\'on experimental entre paradigmas muestra \textit{trade-offs} distintos de rendimiento, tiempo y comunicaci\'on~\cite{medjadji2024}, y la evaluaci\'on de combinaciones de patrones arquitect\'onicos demuestra beneficios dependientes del contexto con posible \textit{overhead}~\cite{compagnucci2026patterns}. Si el contexto cambia durante el entrenamiento, fijar el modo de federaci\'on es sub\'optimo por dise\~no.
+
+Segundo, la literatura adapta variables \textit{dentro} de un paradigma fijo (clientes, recursos, sincronizaci\'on, agregaci\'on, topolog\'ia DFL) pero ignora el costo de reconfigurar el paradigma, la estabilidad de las decisiones y la validaci\'on f\'isica de cambios macro-arquitect\'onicos. Sin costo de conmutaci\'on $C_{sw}$, hist\'eresis $\delta$ ni \textit{dwell time} $H$, un controlador oscila ante ruido de m\'etricas y reporta mejoras artificiales.
+
+Tercero, la utilidad sobre NEBULA es directa y auditable: agentes observadores en el Core extraen telemetr\'ia, el supervisor (Controller) decide con trazas de razonamiento legibles, y el Frontend visualiza en tiempo real c\'omo se reconfigura la topolog\'ia y qu\'e m\'etricas motivaron la decisi\'on. Cada adaptaci\'on conserva el aprendizaje v\'ia \textit{checkpoint} com\'un $w^t$ y queda registrada, requisito en despliegues multi-organizaci\'on. El primer nivel es interpretable y reproducible (reglas + utilidad multiobjetivo); RL/LLM entran como extensi\'on y \textit{baselines}, sin hacer depender la tesis de su convergencia.
+
+\section{Theoretical / Technical Background}
+\label{sec:background}
+
+\subsection*{5.1 Theoretical / Technical Background}
+
+\textbf{FL y FedAvg.} El FL minimiza el riesgo emp\'irico global agregando p\'erdidas locales sin mover datos~\cite{baduwal2026}. FedAvg~\cite{mcmahan2017} itera: el servidor inicializa y distribuye $w$, los clientes entrenan localmente, devuelven $\Delta w_i$ y el servidor agrega y redistribuye hasta convergencia, con mayor peso a datasets grandes.
+
+\textbf{Categorizaci\'on usada.} Por escala: \textit{cross-device} (subconjunto por ronda, p.~ej.\ m\'oviles) vs.\ \textit{cross-silo} (casi todos, p.~ej.\ hospitales)~\cite{baduwal2026}. Por partici\'on: horizontal (mismo espacio de caracter\'isticas, distintas muestras), vertical (mismas muestras, distintas caracter\'isticas) y por transferencia (solape parcial)~\cite{baduwal2026}. Por topolog\'ia, la tesis fija definiciones operacionales (Tabla~\ref{tab:modes}): CenFL (estrella, un agregador), SDFL ($K$ clusters con l\'ider/agregador temporal) y DFL (grafo P2P sin servidor obligatorio, agregaci\'on local/gossip)~\cite{martinez2023survey}. Cambiar de arquitectura es modificar aristas $E_t$ y roles $R_t$ del grafo $G_t=(V_t,E_t)$ conservando un estado de modelo compatible.
+
+\begin{table}[t]
+\centering
+\caption{Definiciones operacionales de paradigma (fijadas para reproducibilidad).}
+\label{tab:modes}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Modo & Agregaci\'on & Dependencia cr\'itica \\
+\midrule
+CenFL & Un agregador central & Servidor + enlaces cliente-servidor \\
+SDFL & L\'ideres por cluster & L\'ideres viables, conect.\ intra/inter \\
+DFL & Local/gossip/consenso & Conectividad del grafo ($\lambda_2(L_t)$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Retos FL que el SMA observa.} Heterogeneidad non-IID (FedAvg diverge; FedProx a\~nade t\'ermino proximal~\cite{li2020fedprox}), \textit{stragglers} y abandonos, comunicaci\'on dominante en borde m\'ovil~\cite{lim2020}, selecci\'on de clientes con recursos heterog\'eneos (FedCS~\cite{nishio2019}) y envenenamiento/privacidad, cr\'iticos sin servidor confiable~\cite{martinez2023survey,kairouz2021}.
+
+\textbf{MDP y RL.} Un MDP $(S,A,P,R,\gamma)$ busca $\pi(a|s)$ que maximice $J(\pi)=\mathbb{E}_\pi[\sum_t \gamma^t R(s_t,a_t)]$~\cite{sutton2018}. RL lo resuelve con din\'amica desconocida (DQN, PPO~\cite{schulman2017}); aqu\'i $s_t$ = telemetr\'ia (CPU/RAM, latencia, tiempos, accuracy), $A$ = {KEEP, CenFL, SDFL, DFL} y la recompensa balancea accuracy, tiempo, comunicaci\'on, energ\'ia y fallos. RL ya seleccion\'o clientes contra non-IID~\cite{wang2020favor} y con MARL latencia+energ\'ia~\cite{zhang2022fedmarl}.
+
+\textbf{LLM y agentes.} Un agente percibe y act\'ua; un SMA los hace interactuar~\cite{wooldridge1995}. Los LLM Transformer~\cite{vaswani2017} generalizan con pocos ejemplos~\cite{brown2020}, razonan por pasos (CoT)~\cite{wei2022} e intercalan razonamiento y uso de herramientas (ReAct)~\cite{yao2023}, dando agentes con perfil, memoria, planificaci\'on y acci\'on~\cite{wang2024survey} y SMA cooperativos~\cite{guo2024}, ya estudiados para gesti\'on de redes~\cite{boateng2024}. Sus trazas legibles hacen interpretable al orquestador frente a pol\'iticas RL opacas.
+
+\textbf{NEBULA.} Plataforma abierta de DFL (Univ.\ Murcia/Zurich, evoluci\'on de Fedstellar~\cite{fedstellar2024}) con Frontend (dashboard, REST/WebSocket), Controller (ciclo de vida, enrolamiento, distribuci\'on inicial) y Core por nodo (entrenamiento, sensado, descubrimiento, P2P)~\cite{martinez2025nebula}.Base de inyecci\'on: observadores en el Core, supervisor + LLM en el Controller y visualizaci\'on en el Frontend (Fig.~\ref{fig:arch}).
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[node distance=0.5cm, font=\scriptsize,
+  box/.style={rectangle, rounded corners, draw, minimum width=3.2cm, minimum height=0.6cm, align=center}]
+\node[box] (obs) {Agentes observadores (Core): CPU/RAM, red, tiempos};
+\node[box, below=of obs] (st) {Estado $s_t$ + factibilidad $\mathcal{F}_t$};
+\node[box, below=of st] (ag) {Agentes: rendimiento, red, recursos, resiliencia, datos};
+\node[box, below=of ag] (co) {Coordinador: $\arg\min J_t(a)+C_{sw}$; $\delta$, $H$};
+\node[box, below=of co] (ex) {Architecture Manager: checkpoint $w^t$, roles/enlaces};
+\node[box, below=of ex] (llm) {LLM supervisor (Groq): traza legible, an\'omalos};
+\end{tikzpicture}
+\caption{AFAS sobre NEBULA: el Core observa, el Controller decide y conmuta {KEEP, CenFL, SDFL, DFL} preservando $w^t$.}
+\label{fig:arch}
+\end{figure}
+
+\section{Related Work}
+\label{sec:related}
+
+\subsection*{5.2 Related Work}
+La Tabla~\ref{tab:rel} resume trabajos representativos en orden cronol\'ogico (aporte, m\'etricas y limitaci\'on frente a AFAS) y la Tabla~\ref{tab:feat} los compara por caracter\'isticas. FedCS~\cite{nishio2019} selecciona con heur\'istica glotona bajo \textit{deadline} solo en estrella CenFL. FedProx~\cite{li2020fedprox} tolera heterogeneidad con t\'ermino proximal pero est\'atico y sin adaptar topolog\'ia. FAVOR~\cite{wang2020favor} formula selecci\'on con Double-DQN (hasta 49\% menos rondas) pero exige almacenar todos los modelos e ignora CPU/RAM/latencia. FedMarl~\cite{zhang2022fedmarl} usa MARL multi-objetivo real, mas solo participaci\'on en CenFL fijo. Fedstellar~\cite{fedstellar2024} y NEBULA~\cite{martinez2025nebula} permiten comparar modos (DFL redujo 32\% el tiempo vs.\ CenFL) pero el paradigma se elige antes y queda fijo, sin decisi\'on aut\'onoma. Pang~\textit{et al.}~\cite{pang2026} eligen agregaci\'on con LLM/b\'usqueda \textit{antes} de entrenar, solo cliente-servidor. Agentic-FL~\cite{jarczewski2026} es prueba de concepto con alucinaciones y sin conmutaci\'on de topolog\'ia/paradigma. Lo m\'as cercano, Compagnucci~\textit{et al.}~\cite{compagnucci2026agentic}, reconfigura \textit{patrones} (selector, datos, compresor) con votaci\'on/roles/debate, no el paradigma de federaci\'on.
+
+\textbf{Diferencia:} ning\'un trabajo combina decisi\'on MDP/RL con razonamiento LLM para reconfigurar topolog\'ia, agregaci\'on y participaci\'on de \textit{stragglers} en tiempo de ejecuci\'on sobre una plataforma DFL real. AFAS convierte {CenFL, SDFL, DFL} en espacio de acciones reversible con costo $C_{sw}(a,b)=(\alpha_T T^{reconf},\alpha_B B^{reconf},\alpha_E E^{reconf},\alpha_R R^{reconf})$, hist\'eresis, \textit{dwell time} y transici\'on con estado preservado.
+
+\begin{table}[t]
+\centering
+\caption{Trabajos relacionados: aporte, m\'etricas y limitaci\'on frente a AFAS.}
+\label{tab:rel}
+{\scriptsize
+\begin{tabular}{@{}llll@{}}
+\toprule
+Trabajo & Aporte & M\'etricas & Limitaci\'on \\
+\midrule
+FedCS~\cite{nishio2019} & Selecci\'on glotona por \textit{deadline} & Accuracy vs.\ tiempo & Heur\'istica; solo estrella CenFL \\
+FedProx~\cite{li2020fedprox} & T\'ermino proximal + trabajo parcial & Loss/accuracy (+22\%) & Est\'atico; $\mu$ manual; sin topolog\'ia \\
+FAVOR~\cite{wang2020favor} & Double-DQN p.\ selecci\'on non-IID & Rondas ($-$49/23/42\%) & Guarda todo; sin CPU/red; CenFL \\
+FedMarl~\cite{zhang2022fedmarl} & MARL participaci\'on/rechazo & Accuracy, latencia, costo & Solo selecci\'on; CenFL fijo \\
+Fedstellar~\cite{fedstellar2024} & Plataforma Cen/SDFL/DFL, RPi & F1, tiempo ($-$32\% DFL) & Modos fijos pre-entreno \\
+NEBULA~\cite{martinez2025nebula} & P2P as\'incrono, sensado, defensas & Monitoreo real & Sin decisi\'on aut\'onoma \\
+Pang~\cite{pang2026} & LLM elige agregaci\'on pre-entreno & Accuracy, runtime & Sin telemetr\'ia runtime; C-S \\
+Agentic-FL~\cite{jarczewski2026} & Agentes LLM servidor/clientes & Accuracy, overhead & PoC; sin topolog\'ia/paradigma \\
+Compagnucci~\cite{compagnucci2026agentic} & Agentes LLM reconfig.\ patrones & Rendimiento, overhead & Patrones, no paradigma \\
+\textbf{Este trabajo (AFAS)} & Selector {KEEP,CenFL,SDFL,DFL} & Acc/F1, TTA, bytes, energ\'ia, regret & A evaluar: costo y consistencia \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Comparativa por caracter\'isticas ($\checkmark$=s\'i, $\sim$=parcial, --=no).}
+\label{tab:feat}
+{\scriptsize
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+ & DFL & Topo.\ runtime & Agreg.\ adapt.\ & Straggl.\ & Telem.\ & MDP/RL & LLM & Explic.\ \\
+\midrule
+FedCS & -- & -- & -- & \checkmark & \checkmark & -- & -- & -- \\
+FedProx & -- & -- & -- & \checkmark & -- & -- & -- & -- \\
+FAVOR & -- & -- & -- & $\sim$ & -- & \checkmark & -- & -- \\
+FedMarl & -- & -- & -- & \checkmark & \checkmark & \checkmark & -- & -- \\
+Fedstellar & \checkmark & -- & -- & -- & \checkmark & -- & -- & -- \\
+NEBULA & \checkmark & -- & -- & $\sim$ & \checkmark & -- & -- & -- \\
+Pang & -- & -- & \checkmark & -- & -- & -- & \checkmark & $\sim$ \\
+Agentic-FL & -- & -- & -- & $\sim$ & $\sim$ & -- & \checkmark & $\sim$ \\
+\textbf{AFAS} & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\section{Proposed System}
+\label{sec:system}
+
+\subsection*{6. Proposed System}
+AFAS convierte el paradigma de federaci\'on en variable de control de primer nivel: en cada ventana de decisi\'on el sistema elige una acci\'on de {KEEP, CenFL, SDFL, DFL} y la ejecuta sin perder el aprendizaje. Separa responsabilidades en dos planos: el \textit{Learning Engine} entrena y serializa modelos, y el \textit{Architecture Manager} crea/destruye conexiones, asigna roles y define rutas de agregaci\'on. La Fig.~\ref{fig:afas} muestra el despliegue sobre los tres m\'odulos de NEBULA.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+  box/.style={rectangle, rounded corners, draw, minimum width=2.5cm, minimum height=0.6cm, align=center},
+  mod/.style={rectangle, draw, dashed, inner sep=0.16cm}]
+\node[box] (fe) {Frontend: panel + trazas};
+\node[box, below=0.45cm of fe] (sup) {Supervisor/Controller: coordinador + LLM};
+\node[box, below=0.45cm of sup] (am) {Architecture Manager: roles, enlaces, $w^t$};
+\node[box, below=0.45cm of am] (core) {Core por nodo: observadores + LE};
+\node[mod, fit=(sup)(am), label={[font=\scriptsize\bfseries]right:Controller}] {};
+\draw[->] (core) -- (sup) node[midway,right] {$s_t$, m\'etricas};
+\draw[->] (sup) -- (am) node[midway,right] {$a_t\in\{$KEEP,CenFL,SDFL,DFL$\}$};
+\draw[->] (am) -- (core) node[midway,right] {$w^t$, topolog\'ia};
+\draw[->] (sup) -- (fe) node[midway,right] {decisi\'on + evidencia};
+\end{tikzpicture}
+\caption{Despliegue de AFAS sobre NEBULA: el Core observa, el Controller decide y conmuta, el Frontend visualiza.}
+\label{fig:afas}
+\end{figure}
+
+\textbf{Agentes y coordinador.} Cinco agentes especializados eval\'uan cada arquitectura factible desde una dimensi\'on: rendimiento (accuracy/progreso), comunicaciones (latencia/ancho de banda), recursos (CPU/RAM/energ\'ia), resiliencia (disponibilidad, fallos) y datos/convergencia (non-IID, divergencia de actualizaciones). El coordinador combina sus utilidades $u_j(a,t)$ con pesos de confianza $\beta_j(t)$ (mayor peso a quien predice mejor), descarta modos inviables por conectividad/disponibilidad y por defecto mantiene KEEP salvo ganancia suficiente. La capa LLM supervisora traduce la telemetr\'ia a contexto estructurado y aporta la traza de razonamiento legible que el Frontend muestra junto a cada decisi\'on.
+
+\textbf{Integraci\'on en NEBULA.} (1) \textit{Frontend}: visualizaci\'on en tiempo real de la topolog\'ia activa, la traza de razonamiento y las m\'etricas que motivaron cada cambio. (2) \textit{Controller}: aloja al supervisor y al motor de inferencia, gestiona centralizadamente las transiciones y registra cada decisi\'on para auditor\'ia. (3) \textit{Core}: agentes observadores por nodo que extraen telemetr\'ia del sistema operativo (CPU/RAM/red) y tiempos de entrenamiento/comunicaci\'on sin exponer datos crudos.
+
+\textbf{Flujo de ejemplo (S2, \textit{stragglers}).} (1) Los observadores reportan tiempos $T_i$ y el coordinador detecta fracci\'on alta de nodos sobre $\mu_T+\kappa\sigma_T$. (2) Los agentes punt\'uan: rendimiento y recursos favorecen aislar lentos, comunicaciones propone SDFL con clusters por capacidad. (3) El coordinador elige SDFL y el LLM genera la justificaci\'on en lenguaje natural. (4) El Architecture Manager congela la ronda, construye la referencia com\'un $w^t$, elige l\'ideres y redistribuye el modelo. (5) Se miden $(T^{reconf},B^{reconf},E^{reconf})$ y el Frontend muestra el antes/despu\'es. Si el servidor cae (S3), el mismo flujo conmuta a DFL para dar continuidad.
+
+\section{Methodology}
+\label{sec:method}
+
+\subsection*{6.1 Methodology}
+Enfoque \textbf{experimental cuantitativo con prototipado iterativo \'agil por sprints}: el artefacto es AFAS ejecutable sobre NEBULA, construido por incrementos evaluables. Cada sprint entrega c\'odigo detr\'as de banderas (apagado por defecto), pruebas en \textit{tests/} y entrada de changelog, sin romper escenarios. La diferencia frente al plan original es que \textbf{gran parte del instrumento ya est\'a implementada y probada}: la Tabla~\ref{tab:impl} mapea cada sprint a su evidencia en el repositorio, y la Tabla~\ref{tab:road} conserva la hoja de ruta con hitos verificables. Los niveles de decisi\'on son A) reglas + utilidad multiobjetivo (m\'inimo viable), B) sustitutos por arquitectura (recomendado) y C) MDP/DQN-PPO-SAC o MARL como extensi\'on y \textit{baseline}; con una \'unica decisi\'on global, un solo agente RL es metodol\'ogicamente m\'as limpio que MARL.
+
+\begin{table}[t]
+\centering
+\caption{Estado de implementaci\'on por sprint (evidencia en el repositorio).}
+\label{tab:impl}
+{\scriptsize
+\begin{tabular}{@{}lll@{}}
+\toprule
+Sprint & Estado & Evidencia \\
+\midrule
+M\'etricas completas & Hecho + 7 tests & \texttt{metrics/} (F1/recall/precision, CPU/RAM/temp) \\
+Int\'erprete \texttt{analyze\_digest} & Hecho + 16 tests & \texttt{exec\_interpreter.py} $\rightarrow$ \textit{Finding} con evidencia \\
+Pol\'itica de agregador & Hecho & \texttt{operatorbus.select\_aggregator} + test s3 \\
+Modelo de costo & Hecho & \texttt{cost\_model.estimate\_cost} (5 \'items) + test s4 \\
+Cambio de arquitectura & Parcial & \texttt{checkpoint.py}, test s5; falta switch online \\
+Continuidad & Parcial & test s6, autopausa, reanudaci\'on parcial \\
+Integraci\'on + chat & Parcial & \texttt{smac\_chat} (proponer/confirmar/ejecutar/auditar) + tests s7 \\
+Auth/plataforma & Hecho & JWT API, Firebase/Google, registro, layout sin claves \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\textbf{Cambios respecto al proyecto base (NEBULA).} (i) Sin capa de decisi\'on $\rightarrow$ MetricsService + digest + int\'erprete determinista + costo expl\'icito + chat con humano en el bucle y degradado sin Groq. (ii) Agregador fijo $\rightarrow$ selecci\'on din\'amica con lista blanca y confirmaci\'on. (iii) Sin autenticaci\'on $\rightarrow$ JWT (auth/usuarios/experimentos) y login Firebase/Google. (iv) Telemetr\'ia parcial $\rightarrow$ F1-macro, recall, precisi\'on, CPU/RAM y temperatura (real o estimada etiquetada; el tag de $0^\circ$ sin sensor se omite). (v) Configuraci\'on dispersa $\rightarrow$ \texttt{defaults} centralizados y panel SMAC con estado declarado vs.\ runtime.
+
+\begin{table}[t]
+\centering
+\caption{Hoja de ruta: fases, duraci\'on y resultado m\'inimo.}
+\label{tab:road}
+{\scriptsize
+\begin{tabular}{@{}lll@{}}
+\toprule
+Fase & Sem.\ & Hito verificable \\
+\midrule
+Revisi\'on y reproducci\'on & 1--4 & CenFL/SDFL/DFL + m\'etricas base \\
+Benchmark est\'atico & 5--8 & Mapa de \textit{trade-offs}; dataset de calibraci\'on \\
+Selector base & 9--12 & Agentes + utilidad + factibilidad $\mathcal{F}_t$ \\
+Reconfiguraci\'on & 13--15 & Manager + checkpoint $w^t$ + $C_{sw}$ \\
+Estabilidad & 16--17 & Hist\'eresis $\delta$, \textit{dwell} $H$, disparador \\
+Evaluaci\'on completa & 18--20 & Baselines, $\geq$5 semillas, estad\'istica \\
+Testbed f\'isico & 21--22 & Validaci\'on parcial en Raspberry Pi \\
+Escritura & 23--24 & Paper y tesis \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\textbf{Dise\~no experimental.} Variables independientes: modo inicial y perturbaciones (non-IID Dirichlet $\alpha\in\{1.0,0.5,0.1\}$, red con tc/netem, CPU \textit{throttling}, ca\'ida de servidor, \textit{churn}). Variables dependientes: accuracy/F1/loss, tiempo por ronda y \textit{time-to-accuracy}, bytes, CPU/RAM/energ\'ia, resiliencia (rondas completadas, recuperaci\'on), adaptaci\'on (retardo, n\'umero de cambios, tiempo en modo sub\'optimo), estabilidad (\textit{switch rate}, \textit{dwell} medio), costo $(T,B,E)^{reconf}$ y \textit{dynamic regret} $R_T=\sum_t J_t(a_t)-\sum_t J_t(a_t^{oracle})$ frente a or\'aculo offline por segmentos (cota, no desplegable). Control: mismo modelo, partici\'on, rondas m\'aximas y presupuesto entre tratamientos; $\geq$5 semillas, pruebas pareadas o no param\'etricas, medias con desviaci\'on, intervalos de confianza y tama\~nos de efecto. Una ejecuci\'on de referencia concatenar\'a segmentos (normal $\rightarrow$ red degradada $\rightarrow$ \textit{stragglers} $\rightarrow$ fallo $\rightarrow$ recuperaci\'on) para forzar reacciones. Datasets: Fashion-MNIST/MNIST con MLP/CNN peque\~no (desarrollo), CIFAR-10 con CNN ligero (principal) y tabular real opcional; mismo pipeline PyTorch, sin cambiar modelo, dataset y arquitectura a la vez. \textit{Baselines} y ablaciones: CenFL/SDFL/DFL est\'aticos, heur\'istica sin agentes, controlador \'unico, SMA sin $C_{sw}$, sin hist\'eresis/\textit{dwell}, pesos fijos vs.\ din\'amicos, SMA vs.\ mono-agente, variante LLM-propone y DQN/PPO/SAC si se activa el nivel C.
+
+\textbf{Validez, riesgos y herramientas.} Interna: semillas fijas, orden aleatorizado, presupuesto constante. Constructo: mismas m\'etricas y escalas en todos los modos, $C_{sw}$ normalizado antes de ponderar. Externa: generalizaci\'on parcial del emulador al testbed (4--8 Pi bastan). Riesgos: acci\'on excesiva $\rightarrow$ acci\'on = solo modo; inconsistencia DFL$\leftrightarrow$CenFL $\rightarrow$ checkpoint com\'un reproducible; oscilaciones $\rightarrow$ $C_{sw}$, $\delta$, $H$ y disparador EMA; LLM lento $\rightarrow$ rol explicativo + \textit{fallback}; sin mejora vs.\ mono-agente $\rightarrow$ se reporta (el nivel A sigue siendo contribuci\'on). Herramientas: NEBULA/P2PFL, PyTorch, Docker/Compose, tc/netem, NetworkX ($\lambda_2$), psutil/Prometheus, MLflow opcional, Stable-Baselines3; agentes como m\'odulos Python simples, sin ns-3 ni frameworks pesados salvo propiedad medible.
+
+\section*{References}
+\label{sec:refs}
+\subsection*{9. References}
+
+\begin{thebibliography}{00}
+\bibitem{baduwal2026} M.~Baduwal, P.~Paudel, and V.~Chaudhary, ``Federated learning: A survey of core challenges, current methods, and opportunities,'' \textit{Computers}, vol.~15, no.~3, 2026. [Online]. Available: \url{https://www.mdpi.com/2073-431X/15/3/155}
+\bibitem{martinez2023survey} E.~T. Mart\'inez Beltr\'an \textit{et al.}, ``Decentralized federated learning: Fundamentals, state of the art, frameworks, trends, and challenges,'' \textit{IEEE Commun.\ Surveys \& Tutorials}, vol.~25, no.~4, pp.\ 2983--3013, 2023.
+\bibitem{kairouz2021} P.~Kairouz \textit{et al.}, ``Advances and open problems in federated learning,'' \textit{Found.\ Trends Mach.\ Learn.}, vol.~14, no.~1--2, pp.\ 1--210, 2021.
+\bibitem{mcmahan2017} B.~McMahan \textit{et al.}, ``Communication-efficient learning of deep networks from decentralized data,'' in \textit{Proc.\ AISTATS (PMLR 54)}, 2017, pp.\ 1273--1282.
+\bibitem{li2020fedprox} T.~Li \textit{et al.}, ``Federated optimization in heterogeneous networks,'' in \textit{Proc.\ MLSys}, vol.~2, 2020, pp.\ 429--450.
+\bibitem{nishio2019} T.~Nishio and R.~Yonetani, ``Client selection for federated learning with heterogeneous resources in mobile edge,'' in \textit{Proc.\ IEEE ICC}, 2019, pp.\ 1--7.
+\bibitem{wang2020favor} H.~Wang \textit{et al.}, ``Optimizing federated learning on non-IID data with reinforcement learning,'' in \textit{Proc.\ IEEE INFOCOM}, 2020, pp.\ 1698--1707.
+\bibitem{zhang2022fedmarl} S.~Q. Zhang, J.~Lin, and Q.~Zhang, ``A multi-agent reinforcement learning approach for efficient client selection in federated learning,'' in \textit{Proc.\ AAAI}, vol.~36, 2022, pp.\ 9091--9099.
+\bibitem{fedstellar2024} E.~T. Mart\'inez Beltr\'an \textit{et al.}, ``Fedstellar: A platform for decentralized federated learning,'' \textit{Expert Syst.\ Appl.}, vol.~242, p.\ 122861, 2024.
+\bibitem{martinez2025nebula} E.~T. Mart\'inez Beltr\'an \textit{et al.}, ``NEBULA -- decentralized federated learning for heterogeneous networks,'' in \textit{Proc.\ ACM SIGCOMM Posters and Demos}, 2025.
+\bibitem{vaswani2017} A.~Vaswani \textit{et al.}, ``Attention is all you need,'' in \textit{Proc.\ NeurIPS}, vol.~30, 2017.
+\bibitem{brown2020} T.~B. Brown \textit{et al.}, ``Language models are few-shot learners,'' in \textit{Proc.\ NeurIPS}, vol.~33, 2020, pp.\ 1877--1901.
+\bibitem{wei2022} J.~Wei \textit{et al.}, ``Chain-of-thought prompting elicits reasoning in large language models,'' in \textit{Proc.\ NeurIPS}, vol.~35, 2022, pp.\ 24\,824--24\,837.
+\bibitem{yao2023} S.~Yao \textit{et al.}, ``ReAct: Synergizing reasoning and acting in language models,'' in \textit{Proc.\ ICLR}, 2023.
+\bibitem{wang2024survey} L.~Wang \textit{et al.}, ``A survey on large language model based autonomous agents,'' \textit{Front.\ Comput.\ Sci.}, vol.~18, no.~6, p.\ 186345, 2024.
+\bibitem{guo2024} T.~Guo \textit{et al.}, ``Large language model based multi-agents: A survey of progress and challenges,'' in \textit{Proc.\ IJCAI}, 2024, pp.\ 8048--8057.
+\bibitem{boateng2024} G.~O. Boateng \textit{et al.}, ``A survey on large language models for communication, network, and service management,'' \textit{arXiv:2412.19823}, 2024.
+\bibitem{jarczewski2026} R.~O. Jarczewski \textit{et al.}, ``Agentic federated learning: The future of distributed training orchestration,'' \textit{arXiv:2604.04895}, 2026.
+\bibitem{pang2026} D.~S.~Y. Pang \textit{et al.}, ``Automating aggregation strategy selection in federated learning,'' \textit{arXiv:2604.08056}, 2026.
+\bibitem{compagnucci2026agentic} I.~Compagnucci, Q.~Lu, and C.~Trubiani, ``Agentic runtime reconfiguration of architectural patterns in federated learning,'' \textit{J.\ Syst.\ Softw.}, vol.~240, p.\ 112966, 2026.
+\bibitem{sutton2018} R.~S. Sutton and A.~G. Barto, \textit{Reinforcement Learning: An Introduction}, 2nd ed.\ Cambridge, MA: MIT Press, 2018.
+\bibitem{schulman2017} J.~Schulman \textit{et al.}, ``Proximal policy optimization algorithms,'' \textit{arXiv:1707.06347}, 2017.
+\bibitem{wooldridge1995} M.~Wooldridge and N.~R. Jennings, ``Intelligent agents: Theory and practice,'' \textit{Knowledge Eng.\ Rev.}, vol.~10, no.~2, pp.\ 115--152, 1995.
+\bibitem{medjadji2024} C.~Medjadji \textit{et al.}, ``Centralized vs decentralized federated learning: A trade-off performance analysis,'' in \textit{Proc.\ FiCloud}, 2024, pp.\ 69--76.
+\bibitem{compagnucci2026patterns} I.~Compagnucci, R.~Pinciroli, and C.~Trubiani, ``Experimenting architectural patterns in federated learning systems,'' \textit{J.\ Syst.\ Softw.}, vol.~232, p.\ 112655, 2026.
+\bibitem{lim2020} W.~Y.~B. Lim \textit{et al.}, ``Federated learning in mobile edge networks: A comprehensive survey,'' \textit{IEEE Commun.\ Surveys \& Tutorials}, vol.~22, no.~3, pp.\ 2031--2063, 2020.
+\end{thebibliography}
+
+\end{document}

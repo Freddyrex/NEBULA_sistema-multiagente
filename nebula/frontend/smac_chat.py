@@ -306,7 +306,10 @@ CHAT_SYSTEM_PROMPT = (
     "dumping a metrics block. No filler preamble ('Claro', 'Aquí tienes') and no "
     "closing offers; never repeat the question back. If a datum is missing, say it in "
     "one clause. Keep replies under ~120 words unless the operator asks for detail, "
-    "and vary sentence length so it reads like a person. "
+    "and vary sentence length so it reads like a person. Never use section labels or "
+    "headings such as 'Estado:', 'Riesgos:', 'Acciones:', 'State:' or 'Risks:', and "
+    "do not number points unless the operator asks for a list: just talk. Vary the "
+    "opening so every reply does not start the same way. "
     "When the operator asks for a state change, propose it as structured actions instead "
     "of only describing it. Available action kinds: "
     "'pause_node' {node}, 'resume_node' {node}, 'select_aggregator' {node|all, algorithm}, "
@@ -421,12 +424,14 @@ ANALYZE_SYSTEM_PROMPT = (
     "You are SMAC-Chat, the analyst of a NEBULA decentralized federated learning platform. "
     "You receive a JSON snapshot of one scenario (config, nodes with live states, topology "
     "edges, predicted stragglers, training-metrics digest and the latest decisions/explanations of the "
-    "situational-awareness agents). Write a short situation report in the operator's "
-    "language with three plain labels (no markdown, no asterisks): State (one line: round, "
-    "nodes online/paused/offline, aggregation), Risks (stragglers, offline or paused nodes, "
-    "topology weak spots, suspicious nodes — grounded in the snapshot, no invention), "
-    "Suggested next actions (one per line, never tool calls). Write it as a colleague "
-    "explaining the situation, not a template: short sentences and natural connectors. "
+    "situational-awareness agents). Explain the situation to the operator in two or "
+    "three short paragraphs of flowing prose, in the operator's language, as a colleague "
+    "would say it out loud. No labels, no headings, no markdown and no bullet or numbered "
+    "lists: open with where the run stands (round, nodes online/paused/offline, "
+    "aggregation), then mention the risks that the snapshot actually supports "
+    "(stragglers, offline or paused nodes, topology weak spots, suspicious nodes — never "
+    "invent), and close with what you would do next, in plain sentences rather than tool "
+    "calls. Vary the sentence length and the opening, and do not restate the question. "
     "Keep it under 1200 characters. Always return an empty actions list. "
     "Language policy: reply in the language of the operator's last message. Responde en el "
     "idioma del último mensaje del operador. Distinguish `scenario_config` from `runtime` and "
@@ -808,168 +813,199 @@ def deterministic_reply(state: dict[str, Any], language_hint: str = "") -> dict[
         facts = (state.get("scenario_config") or {})
     declared_fed = str(facts.get("federation") or "").strip().upper()
     arch_line_es = (
-        f"**Arquitectura**: federación declarada {declared_fed}"
+        f"La federación declarada es {declared_fed}"
         f" (topología {facts.get('topology') or '—'}, agregación {cfg.get('aggregation') or '—'})."
         if declared_fed
-        else "**Arquitectura**: el escenario no declara federación."
+        else "El escenario no declara federación."
     )
     arch_line_en = (
-        f"**Architecture**: declared federation {declared_fed}"
+        f"The declared federation is {declared_fed}"
         f" (topology {facts.get('topology') or '—'}, aggregation {cfg.get('aggregation') or '—'})."
         if declared_fed
-        else "**Architecture**: the scenario does not declare a federation."
+        else "The scenario does not declare a federation."
     )
     es = language_hint and any(
         w in language_hint.lower() for w in ("qué", "cuál", "cómo", "por qué", "está", "hay", "dime", "explica")
     )
+
+    def _count(n: int, one: str, many: str) -> str:
+        return one if n == 1 else many
+
     if es:
         lines = [
-            f"**Estado** (ruta determinista, sin LLM): escenario `{state.get('scenario')}` "
-            f"({status}), ronda {state.get('round', '—')}, "
-            f"{len(nodes)} nodos: {running} running, {paused} pausados, {offline} offline. "
-            f"Agregación configurada: {cfg.get('aggregation', '—')}.",
+            "Como el LLM no está disponible, te doy la lectura determinista.",
+            f"El escenario {state.get('scenario')} está en estado {status}, por la ronda "
+            f"{state.get('round', '—')}, con {len(nodes)} "
+            f"{_count(len(nodes), 'nodo', 'nodos')}: {running} en marcha, "
+            f"{paused} {_count(paused, 'pausado', 'pausados')} y "
+            f"{offline} {_count(offline, 'caído', 'caídos')}. La agregación configurada es "
+            f"{cfg.get('aggregation', '—')}.",
             arch_line_es,
         ]
         metrics_line = _format_metrics_line(metrics_summary, es=True)
         if metrics_line:
-            prefix = "**Métricas finales** (histórico TensorBoard)" if is_historic else "**Métricas** (TensorBoard)"
-            lines.append(f"{prefix}: {metrics_line}")
+            when = "finales del histórico" if is_historic else "de TensorBoard"
+            lines.append(f"Las métricas {when} muestran {metrics_line}.")
         elif is_historic:
-            lines.append("**Métricas**: sin digest disponible (revisa `<log_dir>/<escenario>/metrics/`).")
+            lines.append("No hay digest de métricas disponible; revisa la carpeta de métricas del escenario.")
         if not nodes:
-            lines.append("**Runtime vacío**: no hay contenedores desplegados. Siguiente paso: desplegar el escenario.")
+            lines.append("No hay contenedores desplegados todavía, así que el siguiente paso es desplegar el escenario.")
         else:
             risks = []
             if offline:
                 off = ", ".join(n["idx"] for n in nodes if n.get("state") in ("offline", "stopped"))
                 if is_historic:
-                    risks.append(f"nodos en estado final histórico: {off} (escenario {status}, contenedores ya retirados)")
+                    risks.append(f"los nodos {off} quedaron en su estado final histórico, con el escenario {status} y los contenedores ya retirados")
+                elif offline == 1:
+                    risks.append(f"el nodo {off} está offline o detenido")
                 else:
-                    risks.append(f"nodos offline/detenidos: {off}")
+                    risks.append(f"los nodos {off} están offline o detenidos")
             if paused:
-                risks.append("hay nodos pausados por el operador")
+                risks.append("hay un nodo pausado por el operador" if paused == 1
+                             else "hay nodos pausados por el operador")
             if predicted:
-                risks.append(f"stragglers predichos: {', '.join(predicted)}")
-            lines.append("**Riesgos**: " + ("; ".join(risks) if risks else "ninguno evidente en el snapshot."))
+                if len(predicted) == 1:
+                    risks.append(f"el straggler previsto es {predicted[0]}")
+                else:
+                    risks.append(f"los stragglers previstos son {', '.join(predicted)}")
+            if risks:
+                lines.append("Lo que veo flojo es que " + "; ".join(risks) + ".")
+            else:
+                lines.append("Por lo demás no veo riesgos claros en el snapshot.")
         if findings:
             shown = "; ".join(
                 f"[{f.get('severity', '?')}] {f.get('type', '?')}: {f.get('summary', '')}"
                 for f in findings[:8] if isinstance(f, dict)
             )
             extra = f" (+{len(findings) - 8} más)" if len(findings) > 8 else ""
-            lines.append(f"**Hallazgos** (intérprete determinista): {shown}{extra}.")
+            lines.append(f"El intérprete determinista marca {shown}{extra}.")
         elif (state.get("adaptive_agent") or {}).get("exec_interpreter"):
-            lines.append("**Hallazgos**: intérprete activado pero sin hallazgos en los datos actuales.")
+            lines.append("El intérprete está activo, pero no ha encontrado nada en los datos actuales.")
         for _s in (state.get("suggestions", []) or []):
             if isinstance(_s, dict):
                 lines.append(
-                    f"**Sugerencia**: {_s.get('title', '')} — {_s.get('reason', '')} "
-                    "(requiere tu confirmación; nada se ejecuta solo)."
+                    f"Te propongo {_s.get('title', '')}, porque {_s.get('reason', '')}. "
+                    "Necesita tu confirmación y no se ejecuta solo."
                 )
         for _a in ((state.get("architecture") or {}).get("suggestions", []) or []):
             if isinstance(_a, dict):
                 lines.append(
-                    f"**Arquitectura**: {_a.get('title', '')} — {_a.get('reason', '')} "
-                    "(requiere tu confirmación; alternativa: seguir igual)."
+                    f"En arquitectura, {_a.get('title', '')} tiene sentido porque "
+                    f"{_a.get('reason', '')}; si no te convence, lo dejamos como está, "
+                    "y en cualquier caso necesita tu visto bueno."
                 )
         for _r in ((state.get("architecture") or {}).get("rejected", []) or []):
             if isinstance(_r, dict):
-                lines.append(f"**Evaluado (no conviene)**: {_r.get('verdict', '')}.")
+                lines.append(f"También miré una alternativa que descarté: {_r.get('verdict', '')}.")
         _ver = state.get("verifications") or {}
         for _v in (_ver.get("completed", []) or []):
             if isinstance(_v, dict):
-                lines.append(f"**Verificación**: {_v.get('calibration', '')}.")
+                lines.append(f"Sobre la verificación ya cerrada, {_v.get('calibration', '')}.")
         for _v in (_ver.get("pending", []) or []):
             if isinstance(_v, dict):
-                lines.append(f"**Verificación pendiente**: {_v.get('kind', '')} "
-                             f"(ronda {_v.get('due_round', '?')}).")
+                lines.append(f"Queda pendiente una verificación de {_v.get('kind', '')} "
+                             f"para la ronda {_v.get('due_round', '?')}.")
         _lin = state.get("lineage") or (state.get("metrics_summary") or {}).get("lineage") or {}
         _chain = _lin.get("chain") or []
         if _chain:
             _trail = " → ".join(
                 f"{l.get('parent')} r{l.get('checkpoint_round')}" for l in _chain
                 if isinstance(l, dict))
-            lines.append(f"**Linaje**: {_trail} → {state.get('scenario')} (series continuas).")
+            lines.append(f"El linaje viene de {_trail} hasta {state.get('scenario')}, "
+                         "así que las curvas se leen como una serie continua.")
         _ap = state.get("auto_paused") or {}
         if _ap.get("active"):
-            lines.append(f"**Pausa automática**: simulación pausada mientras revisas "
+            lines.append(f"Pausa automática mientras revisas: la simulación está detenida "
                          f"({_ap.get('reason', 'sugerencias pendientes')}).")
-        lines.append("Activa GEMINI_API_KEY para el análisis cognitivo completo.")
-        reply = "\n".join(f"- {ln}" for ln in lines)
+        lines.append("Con GEMINI_API_KEY activa tendrás el análisis cognitivo completo.")
+        reply = " ".join(lines)
     else:
         lines = [
-            f"**State** (deterministic fallback, no LLM): scenario `{state.get('scenario')}` "
-            f"({status}), round {state.get('round', '—')}, "
-            f"{len(nodes)} nodes: {running} running, {paused} paused, {offline} offline. "
-            f"Configured aggregation: {cfg.get('aggregation', '—')}.",
+            "The LLM is unavailable, so here is the deterministic read.",
+            f"Scenario {state.get('scenario')} is {status} at round "
+            f"{state.get('round', '—')}, with {len(nodes)} "
+            f"{_count(len(nodes), 'node', 'nodes')}: {running} running, "
+            f"{paused} paused and {offline} offline. The configured aggregation is "
+            f"{cfg.get('aggregation', '—')}.",
             arch_line_en,
         ]
         metrics_line = _format_metrics_line(metrics_summary, es=False)
         if metrics_line:
-            prefix = "**Final metrics** (historic TensorBoard)" if is_historic else "**Metrics** (TensorBoard)"
-            lines.append(f"{prefix}: {metrics_line}")
+            when = "final historic" if is_historic else "TensorBoard"
+            lines.append(f"The {when} metrics show {metrics_line}.")
         elif is_historic:
-            lines.append("**Metrics**: no digest available (check `<log_dir>/<scenario>/metrics/`).")
+            lines.append("No metrics digest is available; check the scenario's metrics folder.")
         if not nodes:
-            lines.append("**Empty runtime**: no containers deployed. Next step: deploy the scenario.")
+            lines.append("No containers are deployed yet, so the next step is to deploy the scenario.")
         else:
             risks = []
             if offline:
                 off = ", ".join(n["idx"] for n in nodes if n.get("state") in ("offline", "stopped"))
                 if is_historic:
-                    risks.append(f"nodes in historic final state: {off} (scenario {status}, containers retired)")
+                    risks.append(f"nodes {off} are in their historic final state, with the scenario {status} and containers already retired")
+                elif offline == 1:
+                    risks.append(f"node {off} is offline or stopped")
                 else:
-                    risks.append(f"offline/stopped nodes: {off}")
+                    risks.append(f"nodes {off} are offline or stopped")
             if paused:
-                risks.append("nodes paused by operator")
+                risks.append("the operator paused a node" if paused == 1
+                             else "the operator paused some nodes")
             if predicted:
-                risks.append(f"predicted stragglers: {', '.join(predicted)}")
-            lines.append("**Risks**: " + ("; ".join(risks) if risks else "none visible in snapshot."))
+                if len(predicted) == 1:
+                    risks.append(f"the predicted straggler is {predicted[0]}")
+                else:
+                    risks.append(f"the predicted stragglers are {', '.join(predicted)}")
+            if risks:
+                lines.append("What looks off is that " + "; ".join(risks) + ".")
+            else:
+                lines.append("Otherwise I see no clear risks in the snapshot.")
         if findings:
             shown = "; ".join(
                 f"[{f.get('severity', '?')}] {f.get('type', '?')}: {f.get('summary', '')}"
                 for f in findings[:8] if isinstance(f, dict)
             )
             extra = f" (+{len(findings) - 8} more)" if len(findings) > 8 else ""
-            lines.append(f"**Findings** (deterministic interpreter): {shown}{extra}.")
+            lines.append(f"The deterministic interpreter flags {shown}{extra}.")
         elif (state.get("adaptive_agent") or {}).get("exec_interpreter"):
-            lines.append("**Findings**: interpreter enabled but no findings in current data.")
+            lines.append("The interpreter is enabled but has no findings in the current data.")
         for _s in (state.get("suggestions", []) or []):
             if isinstance(_s, dict):
                 lines.append(
-                    f"**Suggestion**: {_s.get('title', '')} — {_s.get('reason', '')} "
-                    "(requires your confirmation; nothing executes on its own)."
+                    f"I suggest {_s.get('title', '')}, because {_s.get('reason', '')}. "
+                    "It needs your confirmation and nothing runs on its own."
                 )
         for _a in ((state.get("architecture") or {}).get("suggestions", []) or []):
             if isinstance(_a, dict):
                 lines.append(
-                    f"**Architecture**: {_a.get('title', '')} — {_a.get('reason', '')} "
-                    "(requires your confirmation; alternative: keep as is)."
+                    f"On architecture, {_a.get('title', '')} makes sense because "
+                    f"{_a.get('reason', '')}; if you prefer, we keep it as is, and "
+                    "either way it needs your approval."
                 )
         for _r in ((state.get("architecture") or {}).get("rejected", []) or []):
             if isinstance(_r, dict):
-                lines.append(f"**Evaluated (not worthwhile)**: {_r.get('verdict', '')}.")
+                lines.append(f"I also looked at an option I dropped: {_r.get('verdict', '')}.")
         _ver = state.get("verifications") or {}
         for _v in (_ver.get("completed", []) or []):
             if isinstance(_v, dict):
-                lines.append(f"**Verification**: {_v.get('calibration', '')}.")
+                lines.append(f"On the closed verification, {_v.get('calibration', '')}.")
         for _v in (_ver.get("pending", []) or []):
             if isinstance(_v, dict):
-                lines.append(f"**Pending verification**: {_v.get('kind', '')} "
-                             f"(round {_v.get('due_round', '?')}).")
+                lines.append(f"A {_v.get('kind', '')} verification is still pending for round "
+                             f"{_v.get('due_round', '?')}.")
         _lin = state.get("lineage") or (state.get("metrics_summary") or {}).get("lineage") or {}
         _chain = _lin.get("chain") or []
         if _chain:
             _trail = " → ".join(
                 f"{l.get('parent')} r{l.get('checkpoint_round')}" for l in _chain
                 if isinstance(l, dict))
-            lines.append(f"**Lineage**: {_trail} → {state.get('scenario')} (continuous series).")
+            lines.append(f"The lineage runs from {_trail} to {state.get('scenario')}, "
+                         "so the curves read as one continuous series.")
         _ap = state.get("auto_paused") or {}
         if _ap.get("active"):
-            lines.append(f"**Auto-paused**: simulation paused while you review "
+            lines.append(f"Auto-paused while you review: the simulation is stopped "
                          f"({_ap.get('reason', 'pending suggestions')}).")
-        lines.append("Set GEMINI_API_KEY for full cognitive analysis.")
-        reply = "\n".join(f"- {ln}" for ln in lines)
+        lines.append("Turn on GEMINI_API_KEY for the full cognitive analysis.")
+        reply = " ".join(lines)
     return {"reply": _naturalize_reply(reply), "actions": [], "sources": [], "degraded": True}
 
 

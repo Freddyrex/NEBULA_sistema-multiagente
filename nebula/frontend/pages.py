@@ -187,6 +187,35 @@ def page_label(page: dict) -> str:
     return " ".join(word.capitalize() for word in pid.split("_"))
 
 
+def normalize_page_path(path: str) -> str:
+    """Ruta interna segura de la página actual ('' si no es una ruta de NEBULA)."""
+    clean = str(path or "").split("?", 1)[0].split("#", 1)[0].strip()
+    if not clean.startswith("/"):
+        return ""
+    if clean != "/" and not clean.startswith("/platform"):
+        return ""
+    return clean
+
+
+def describe_page(pages: list[dict], path: str) -> dict:
+    """Describe la página actual a partir del catálogo de rutas de la app."""
+    clean = normalize_page_path(path)
+    if not clean:
+        return {}
+    current = clean.rstrip("/") or "/"
+    for page in pages or []:
+        route = str(page.get("path") or "").rstrip("/") or "/"
+        pattern = re.escape(route)
+        pattern = re.sub(r"\\\{[^}]+\\\}", "[^/]+", pattern)
+        if re.fullmatch(pattern, current):
+            return {
+                "id": page.get("id"),
+                "path": clean,
+                "purpose": page.get("purpose") or "",
+            }
+    return {"path": clean}
+
+
 def resolve_nav_target(target: str, pages: list[dict], scenario: str = "") -> dict | None:
     """Construye la acción 'navigate' a partir de un id de página del catálogo.
 

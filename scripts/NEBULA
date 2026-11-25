@@ -90,8 +90,9 @@ published_port() {
 }
 
 http_code() {
-    local code=""
-    code="$(curl -sk -o /dev/null -w "%{http_code}" --max-time 5 "$1" 2>/dev/null)" || code="000"
+    local url="$1" code=""
+    shift
+    code="$(curl -sk -o /dev/null -w "%{http_code}" --max-time 5 "$@" "$url" 2>/dev/null)" || code="000"
     [ -n "$code" ] || code="000"
     printf '%s' "$code"
 }
@@ -110,6 +111,16 @@ read_env_value() {
     [ -f "$ENV_FILE" ] || return 0
     value="$(grep -E "^${key}=" "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2-)"
     echo "$value"
+}
+
+controller_http_code() {
+    local url="$1" token
+    token="$(read_env_value NEBULA_CONTROLLER_TOKEN)"
+    if [ -n "$token" ]; then
+        http_code "$url" -H "Authorization: Bearer ${token}"
+    else
+        http_code "$url"
+    fi
 }
 
 # El administrador de la plataforma vive en la base de datos (users.db):
@@ -239,7 +250,7 @@ wait_ready() {
         ctrl_port="$(published_port "$CONTROLLER_C" "${CONTROLLER_PORT}/tcp" "$CONTROLLER_PORT")"
         local fe_code ctrl_code
         fe_code="$(http_code "http://127.0.0.1:${fe_port}/platform")"
-        ctrl_code="$(http_code "http://127.0.0.1:${ctrl_port}/resources")"
+        ctrl_code="$(controller_http_code "http://127.0.0.1:${ctrl_port}/resources")"
         if is_ready "$fe_code" && is_ready "$ctrl_code"; then
             return 0
         fi
@@ -390,7 +401,7 @@ do_status() {
     echo ""
     echo "--- Conectividad ---"
     printf "  Frontend   http://127.0.0.1:%s/platform        -> HTTP %s\n" "$fe_port" "$(http_code "http://127.0.0.1:${fe_port}/platform")"
-    printf "  Controller http://127.0.0.1:%s/resources        -> HTTP %s\n" "$ctrl_port" "$(http_code "http://127.0.0.1:${ctrl_port}/resources")"
+    printf "  Controller http://127.0.0.1:%s/resources        -> HTTP %s\n" "$ctrl_port" "$(controller_http_code "http://127.0.0.1:${ctrl_port}/resources")"
     echo ""
     echo "--- Credenciales ---"
     printf "  Usuario  : %s\n" "$user"

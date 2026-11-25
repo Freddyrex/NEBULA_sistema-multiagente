@@ -17,6 +17,7 @@
       breakpointDock: 1280,
       chipsMax: 3,
       chatReadyResetMs: 5000,
+      lineageTimeoutMs: 3000,
       monitorPollMs: 5000,
       monitorQueueMs: 100,
       monitorStaleBaseMs: 20000,
@@ -49,6 +50,7 @@
     smacChat: "/platform/smac/chat/",
     smacConfirm: "/platform/smac/chat/confirm",
     smacPropose: "/platform/smac/propose",
+    smacLineage: "/platform/smac/lineage",
     smacCrewTrace: function (sc, limit) {
       return "/platform/api/smac/crew/trace?scenario=" + esc(sc) + "&limit=" + (limit || 50);
     },
@@ -57,6 +59,7 @@
       return "/platform/dashboard/" + esc(sc) + "/statistics/";
     },
     // §5.1: dashboard/monitor/deployment/auth (antes literales en cada módulo).
+    dashboard: "/platform/api/dashboard",
     dashboardConfig: function (sc) {
       return "/platform/dashboard/" + esc(sc) + "/config";
     },

@@ -53,6 +53,7 @@ from nebula.frontend.smac_chat import (
     check_rate_limit,
     deterministic_reply,
     execute_action,
+    list_scenarios,
     peek_pending_action,
     pop_pending_action,
     record_metric,
@@ -224,6 +225,41 @@ def _lock_for(scenario: str) -> asyncio.Lock:
         lock = asyncio.Lock()
         _scenario_locks[scenario] = lock
     return lock
+
+
+def scenario_ancestors(deps: SmacDeps, scenario: str) -> dict:
+    """Ancestors of a scenario (oldest first) from the resume lineage.
+
+    Used by the floating chat to decide whether a scenario inherits the thread
+    of another one: only scenarios derived from it (lineage) continue its
+    conversation. Never raises; an unknown scenario has no ancestors.
+    """
+    empty: dict[str, Any] = {"scenario": scenario, "ancestors": [], "parent": None, "chain": []}
+    if not scenario:
+        return empty
+    try:
+        from nebula.frontend.metrics import MetricsService
+
+        service = MetricsService(
+            log_dir=deps.log_dir,
+            databases_dir=deps.databases_dir,
+            config_dir=deps.config_dir,
+        )
+        lineage = service.lineage(scenario) or {}
+        chain = lineage.get("chain") or []
+        ancestors = [
+            str(link.get("parent"))
+            for link in chain
+            if isinstance(link, dict) and link.get("parent")
+        ]
+        return {
+            "scenario": scenario,
+            "ancestors": ancestors,
+            "parent": ancestors[-1] if ancestors else None,
+            "chain": chain,
+        }
+    except Exception:
+        return empty
 
 
 def get_panel_state(deps: SmacDeps, scenario: str, username: str, use_cache: bool = True) -> dict:
@@ -470,35 +506,67 @@ def _register_crew_proposal(
 
 
 def _llm_navigate_actions(
-    answer: dict | None, pages: list[dict], scenario: str = ""
+    answer: dict | None,
+    pages: list[dict],
+    scenario: str = "",
+    allowed_scenarios: list[str] | None = None,
 ) -> list[dict]:
     """Pass through LLM-proposed 'navigate' actions (Sprint 7+).
 
     The model proposes a page id ('params.target') from the 'pages' catalog of
     the app; the backend resolves it to an internal URL, so the LLM never
-    writes a URL. Legacy 'params.url' proposals are accepted only when they
-    match a catalog page for the open scenario. Unknown targets and
+    writes a URL. For a scenario page it may also name the scenario in
+    'params.scenario' (needed when no scenario is open). Only scenarios in
+    ``allowed_scenarios`` (the ones visible to this operator) are accepted.
+    Legacy 'params.url' proposals are accepted only when they match a catalog
+    page for an allowed scenario. Unknown targets, unauthorized scenarios and
     non-catalog URLs are dropped with a warning (never an open redirect).
     Never raises.
     """
     out: list[dict] = []
     seen: set[str] = set()
     try:
-        from nebula.frontend.pages import page_url, resolve_nav_target
+        from nebula.frontend.pages import page_url, resolve_nav_target, safe_scenario_name
+
+        names: list[str] = []
+        for name in [scenario, *(allowed_scenarios or [])]:
+            safe = safe_scenario_name(str(name or ""))
+            if safe and safe not in names:
+                names.append(safe)
+        allowed_urls: set[str] = set()
+        for page in pages or []:
+            if page.get("scenario"):
+                for name in names:
+                    url = page_url(page, name)
+                    if url:
+                        allowed_urls.add(url)
+            else:
+                url = page_url(page)
+                if url:
+                    allowed_urls.add(url)
 
         for action in (answer or {}).get("actions", []) or []:
             if not isinstance(action, dict) or action.get("kind") != "navigate":
                 continue
             params = action.get("params") or {}
+            requested = safe_scenario_name(str(params.get("scenario") or ""))
+            if requested and requested not in names:
+                logging.warning(
+                    f"SMAC-Chat | dropping navigate to unauthorized scenario: {requested!r}"
+                )
+                continue
+            nav_scenario = requested or safe_scenario_name(scenario)
+            if not nav_scenario and len(names) == 1:
+                nav_scenario = names[0]
             resolved = None
             target = params.get("target")
             if target:
-                resolved = resolve_nav_target(target, pages, scenario)
+                resolved = resolve_nav_target(target, pages, nav_scenario)
                 if not resolved:
                     logging.warning(f"SMAC-Chat | dropping navigate to unknown page: {target!r}")
             if not resolved:
                 url = str(params.get("url") or "")
-                if url and any(page_url(p, scenario) == url for p in (pages or [])):
+                if url and url in allowed_urls:
                     resolved = {
                         "kind": "navigate",
                         "params": {"url": url},
@@ -521,40 +589,88 @@ def _llm_navigate_actions(
     return out
 
 
+def _page_scope(path: str) -> str:
+    """Clasifica la página actual para decidir qué contexto global adjuntar."""
+    clean = str(path or "").split("?", 1)[0].split("#", 1)[0].rstrip("/")
+    if "/statistics" in clean or "/compare" in clean:
+        return "comparison"
+    if clean == "/platform/dashboard":
+        return "dashboard"
+    return "platform"
+
+
+def _platform_reply(scenarios: list[dict], lang: str) -> str:
+    """Respuesta determinista cuando no hay escenario ni LLM disponible."""
+    if not scenarios:
+        return (
+            "No veo escenarios todavía. Puedes crear el primero desde el panel de "
+            "despliegue."
+            if lang != "en"
+            else "I do not see any scenarios yet. You can create the first one from "
+            "the deployment panel."
+        )
+    items = []
+    for scenario in scenarios[:12]:
+        name = str(scenario.get("name") or "")
+        status = str(scenario.get("status") or "unknown")
+        items.append(f"{name} ({status})")
+    if lang != "en":
+        return f"Hay {len(scenarios)} escenarios: " + ", ".join(items) + "."
+    return f"There are {len(scenarios)} scenarios: " + ", ".join(items) + "."
+
+
 def _nav_fallback_actions(
     message: str, pages: list[dict], scenario: str = "", lang: str = "es"
 ) -> tuple[list[dict], str]:
-    """Deterministic navigation button for the creation intent (LLM down).
+    """Deterministic navigation buttons for the common intents (LLM down).
 
     In the normal path the model detects the intent and proposes the page; this
     keeps the previous behaviour of always offering the creation page when the
-    operator asks for a new scenario. Never raises.
+    operator asks for a new scenario, and now also offers the dashboard when
+    they ask where the scenarios are. Never raises.
     """
     actions: list[dict] = []
     link = ""
     try:
-        from nebula.frontend.smac_chat import NEW_SCENARIO_URL, wants_new_scenario
+        from nebula.frontend.smac_chat import (
+            NEW_SCENARIO_URL,
+            wants_dashboard,
+            wants_new_scenario,
+        )
 
+        path = ""
+        purpose = ""
         if wants_new_scenario(message):
-            url = NEW_SCENARIO_URL
+            path = NEW_SCENARIO_URL
+            purpose = "Abrir la página de nuevo escenario" if lang != "en" else "Open the new scenario page"
+        elif wants_dashboard(message):
+            path = "/platform/dashboard"
+            purpose = "Abrir el panel de escenarios" if lang != "en" else "Open the scenario dashboard"
+        if path:
             target = ""
-            purpose = ""
+            catalog_purpose = ""
             for page in pages or []:
-                if page.get("path") == url:
+                if page.get("path") == path:
                     target = page.get("id") or ""
-                    purpose = page.get("purpose") or ""
+                    catalog_purpose = page.get("purpose") or ""
                     break
             actions = [{
                 "kind": "navigate",
-                "params": {"url": url, **({"target": target} if target else {})},
-                "description": purpose or ("Abrir la página de nuevo escenario"
-                                           if lang != "en" else "Open the new scenario page"),
+                "params": {"url": path, **({"target": target} if target else {})},
+                "description": purpose or catalog_purpose,
             }]
-            link = (
-                f"Puedes crearlo aquí: {url}"
-                if lang != "en"
-                else f"You can create it here: {url}"
-            )
+            if path == NEW_SCENARIO_URL:
+                link = (
+                    f"Puedes crearlo aquí: {path}"
+                    if lang != "en"
+                    else f"You can create it here: {path}"
+                )
+            else:
+                link = (
+                    f"Puedes verlo aquí: {path}"
+                    if lang != "en"
+                    else f"You can see it here: {path}"
+                )
     except Exception:
         actions, link = [], ""
     return actions, link
@@ -584,8 +700,14 @@ async def handle_ask(
     scenario: str,
     request_id: str | None = None,
     node: str | None = None,
+    page: str = "",
 ) -> tuple[int, dict]:
     """Ask handler: rate limit → snapshot → Gemini (or deterministic fallback).
+
+    ``page`` is the internal pathname the operator is looking at. It gives the
+    model the current page and, on the dashboard/comparison page, the list of
+    visible scenarios. Without an open scenario there is no runtime snapshot,
+    but the model can still answer about the scenario catalog and navigate.
 
     Returns (http_status, payload). One Gemini call at a time per scenario
     (serialization avoids mismatched replies).
@@ -595,24 +717,82 @@ async def handle_ask(
     if not message:
         return 400, {"request_id": rid, "error": "Field 'message' is required"}
     if not scenario:
-        # Sin escenario abierto solo se atiende la navegación (no hay snapshot
-        # que leer); el resto sigue exigiendo escenario.
+        if not check_rate_limit(username):
+            return 429, {
+                "request_id": rid,
+                "error": f"Rate limit exceeded ({RATE_LIMIT_PER_MIN} messages/min). Slow down.",
+            }
+        from nebula.frontend.pages import describe_page
+
         lang = "es" if _looks_spanish(message) else "en"
-        navs, link = _nav_fallback_actions(message, deps.pages, "", lang)
-        if navs:
-            if not check_rate_limit(username):
-                return 429, {
-                    "request_id": rid,
-                    "error": f"Rate limit exceeded ({RATE_LIMIT_PER_MIN} messages/min). Slow down.",
-                }
-            record_metric("ask_total")
-            audit_event(deps.log_dir, "", username, "ask_navigate",
-                        {"request_id": rid, "url": navs[0]["params"]["url"]})
-            append_exchange(deps.log_dir, username, "", message, link)
-            return 200, {"request_id": rid, "reply": link, "actions": navs,
-                         "sources": [], "model": deps.chat_model,
-                         "latency_ms": 0, "degraded": False}
-        return 400, {"request_id": rid, "error": "Field 'scenario' is required"}
+        page_info = describe_page(deps.pages, page)
+        scenarios = list_scenarios(deps.databases_dir, username, role_of(session))
+        scope = _page_scope(page_info.get("path", ""))
+        context = {
+            "scenario": "",
+            "scope": scope,
+            "page": page_info,
+            "scenarios": scenarios,
+            "pages": deps.pages,
+        }
+        record_metric("ask_total")
+        t0 = time.time()
+        answer = await ask_gemini(
+            message,
+            context,
+            deps.api_key,
+            model=deps.chat_model,
+            reasoning_effort=deps.chat_effort,
+            timeout_s=deps.timeout_s,
+            max_completion_tokens=deps.max_tokens,
+        )
+        latency_ms = int((time.time() - t0) * S_TO_MS)
+        record_metric("latency_ms", latency_ms)
+        if answer is None:
+            record_metric("ask_degraded")
+            navs, link = _nav_fallback_actions(message, deps.pages, "", lang)
+            reply = link or _platform_reply(scenarios, lang)
+            audit_event(
+                deps.log_dir, "", username,
+                "ask_navigate" if navs else "ask_platform_degraded",
+                {"request_id": rid, "page": page_info.get("path", "")},
+            )
+            append_exchange(
+                deps.log_dir, username, "", message, reply,
+                [a.get("kind", "") for a in navs if a.get("kind")],
+            )
+            return 200, {
+                "request_id": rid,
+                "reply": reply,
+                "actions": navs,
+                "sources": [],
+                "model": deps.chat_model,
+                "latency_ms": latency_ms,
+                "degraded": True,
+            }
+        allowed_scenarios = [str(s.get("name") or "") for s in scenarios]
+        actions = _llm_navigate_actions(answer, deps.pages, "", allowed_scenarios)
+        reply = answer.get("reply", "")
+        if not actions:
+            actions, reply = _with_nav_fallback(
+                actions, reply, message, deps.pages, "", lang
+            )
+        audit_event(
+            deps.log_dir, "", username, "ask_platform",
+            {"request_id": rid, "page": page_info.get("path", "")},
+        )
+        append_exchange(
+            deps.log_dir, username, "", message, reply,
+            [a.get("kind", "") for a in actions if a.get("kind")],
+        )
+        return 200, {
+            "request_id": rid,
+            "reply": reply,
+            "actions": actions,
+            "sources": answer.get("sources", []),
+            "model": deps.chat_model,
+            "latency_ms": latency_ms,
+        }
     if not check_rate_limit(username):
         return 429, {
             "request_id": rid,
@@ -625,8 +805,19 @@ async def handle_ask(
     # nodo seleccionado) para que la conversación continúe entre escenarios.
     operator_message = message
     crew_result = None
+    from nebula.frontend.pages import describe_page
+
+    page_info = describe_page(deps.pages, page)
+    scope = _page_scope(page_info.get("path", ""))
+    allowed_scenarios = [scenario]
     async with _lock_for(scenario):
         state = get_panel_state(deps, scenario, username)
+        state = {**state, "page": page_info, "scope": scope}
+        if scope in ("dashboard", "comparison"):
+            scenarios = list_scenarios(deps.databases_dir, username, role_of(session))
+            state["scenarios"] = scenarios
+            allowed_scenarios = [str(s.get("name") or "") for s in scenarios]
+        state["pages"] = deps.pages
         if node:
             message = f"[selected node: {node}] {message}"
         try:
@@ -646,9 +837,7 @@ async def handle_ask(
         if crew_result is None:
             answer = await ask_gemini(
                 message,
-                # El catálogo de páginas viaja en el contexto: el modelo elige
-                # el destino (id) y el backend construye la URL.
-                {**state, "pages": deps.pages},
+                state,
                 deps.api_key,
                 model=deps.chat_model,
                 reasoning_effort=deps.chat_effort,
@@ -722,7 +911,7 @@ async def handle_ask(
     # LLM-comprehended navigation: the model picks a destination KEY and the
     # backend resolves it to an internal URL (the LLM never writes URLs).
     # Validated against the registry, never registered (no confirmation).
-    nav_actions = _llm_navigate_actions(answer, deps.pages, scenario)
+    nav_actions = _llm_navigate_actions(answer, deps.pages, scenario, allowed_scenarios)
     actions = [*actions, *nav_actions]
     reply = answer.get("reply", "")
     if not nav_actions:

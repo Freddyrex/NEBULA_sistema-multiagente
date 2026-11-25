@@ -870,7 +870,15 @@ async def update_node_record(
             # Fetch the updated or newly inserted row
             await _c.execute("SELECT * FROM nodes WHERE uid = ? AND scenario = ?;", (node_uid, scenario))
             updated_row = await _c.fetchone()
-            return dict(updated_row) if updated_row else None
+            updated_node = dict(updated_row) if updated_row else None
+
+    # A round update can be the moment the whole federation reaches its last
+    # round. Flip the scenario to completed here so it never depends on the
+    # dashboard being opened or on the final "done" report arriving.
+    if updated_node is not None:
+        _complete_scenario_if_all_rounds_reached(scenario)
+
+    return updated_node
 
 
 def remove_all_nodes():
@@ -1302,20 +1310,55 @@ def scenario_set_status_to_finished(scenario_name):
 
 def scenario_set_status_to_completed(scenario_name):
     """
-    Set the status of a specific scenario to "completed".
+    Set the status of a specific scenario to "completed" and record its end time.
 
     Parameters:
         scenario_name (str): The unique name identifier of the scenario to update.
 
     Behavior:
-        - Updates the scenario's status to "completed".
+        - Updates the scenario's status to "completed" only while it is "running",
+          so later round updates cannot overwrite ``end_time`` or revive a
+          scenario that was finished/removed.
+        - Fills end_time with the current local time (same format as start_time).
         - Commits the change to the database.
     """
     with sqlite3.connect(scenario_db_file_location) as conn:
         conn.row_factory = sqlite3.Row
         c = conn.cursor()
-        c.execute("UPDATE scenarios SET status = 'completed' WHERE name = ?;", (scenario_name,))
+        end_time = datetime.datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+        c.execute(
+            "UPDATE scenarios SET status = 'completed', end_time = ? WHERE name = ? AND status = 'running';",
+            (end_time, scenario_name),
+        )
         conn.commit()
+
+
+def _complete_scenario_if_all_rounds_reached(scenario_name):
+    """Mark ``scenario_name`` as completed once every node reached its rounds.
+
+    Single decision point used after each node/round update. Never raises.
+    """
+    try:
+        if check_scenario_federation_completed(scenario_name):
+            scenario_set_status_to_completed(scenario_name)
+    except Exception as e:
+        print(f"Database error while completing scenario {scenario_name}: {e}")
+
+
+def _complete_running_scenarios():
+    """Mark running scenarios as completed once every node reached the total rounds.
+
+    Keeps ``/scenarios/running`` consistent even when the dashboard list (which
+    performs the same check lazily) is never opened. Never raises.
+    """
+    try:
+        with sqlite3.connect(scenario_db_file_location) as conn:
+            conn.row_factory = sqlite3.Row
+            names = [row["name"] for row in conn.execute("SELECT name FROM scenarios WHERE status = 'running';")]
+        for name in names:
+            _complete_scenario_if_all_rounds_reached(name)
+    except Exception as e:
+        print(f"Database error while refreshing completed scenarios: {e}")
 
 
 def get_running_scenario(username=None, get_all=False):
@@ -1331,9 +1374,11 @@ def get_running_scenario(username=None, get_all=False):
 
     Behavior:
         - Filters scenarios with status "running".
+        - Marks as completed the ones whose nodes reached every configured round.
         - Applies username filter if provided.
         - Returns either one or all matching records depending on get_all.
     """
+    _complete_running_scenarios()
     with sqlite3.connect(scenario_db_file_location) as conn:
         conn.row_factory = sqlite3.Row
         c = conn.cursor()

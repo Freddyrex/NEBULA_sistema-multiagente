@@ -5,6 +5,7 @@ import hmac
 import io
 import ipaddress
 import json
+import collections
 import logging
 import os
 import re
@@ -18,6 +19,7 @@ from urllib.parse import urlencode
 
 import aiohttp
 import requests
+import httpx
 from aiohttp import ClientConnectorError
 from aiohttp.client_exceptions import ClientError
 from dotenv import load_dotenv
@@ -208,6 +210,9 @@ app.add_middleware(
 app.mount("/platform/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
 
+HISTORIC_MAX = 1000
+
+
 class ConnectionManager:
     """
     Manages WebSocket client connections, broadcasts messages to all connected clients, and retains a history of exchanged messages.
@@ -233,7 +238,7 @@ class ConnectionManager:
     """
 
     def __init__(self):
-        self.historic_messages = {}
+        self.historic_messages = collections.deque(maxlen=HISTORIC_MAX)
         self.active_connections: list[WebSocket] = []
 
     async def connect(self, websocket: WebSocket):
@@ -254,7 +259,11 @@ class ConnectionManager:
 
     def add_message(self, message):
         current_timestamp = datetime.datetime.fromtimestamp(time.time()).strftime("%Y-%m-%d %H:%M:%S")
-        self.historic_messages.update({current_timestamp: json.loads(message)})
+        try:
+            parsed = json.loads(message)
+        except (json.JSONDecodeError, TypeError):
+            parsed = message
+        self.historic_messages.append((current_timestamp, parsed))
 
     async def send_personal_message(self, message: str, websocket: WebSocket):
         try:
@@ -282,7 +291,7 @@ class ConnectionManager:
             self.disconnect(websocket)
 
     def get_historic(self):
-        return self.historic_messages
+        return [{"timestamp": ts, "message": msg} for ts, msg in self.historic_messages]
 
 
 manager = ConnectionManager()
@@ -1078,64 +1087,6 @@ async def list_nodes_by_scenario_name(scenario_name):
     """
     url = f"{controller_base_url()}/nodes/{scenario_name}"
     return await controller_get(url)
-
-
-async def update_node_record(
-    uid,
-    idx,
-    ip,
-    port,
-    role,
-    neighbors,
-    latitude,
-    longitude,
-    timestamp,
-    federation,
-    round_number,
-    scenario_name,
-    run_hash,
-    malicious,
-):
-    """
-    Update the record of a node's state on the controller.
-
-    Parameters:
-        uid (str): Unique node identifier.
-        idx (int): Node index within the scenario.
-        ip (str): Node IP address.
-        port (int): Node port number.
-        role (str): Node role in the scenario.
-        neighbors (Any): Neighboring node references.
-        latitude (float): Node's latitude coordinate.
-        longitude (float): Node's longitude coordinate.
-        timestamp (str): ISO-formatted timestamp of the update.
-        federation (str): Federation identifier.
-        round_number (int): Current round number in the scenario.
-        scenario_name (str): Name of the scenario.
-        run_hash (str): Unique hash for this scenario run.
-        malicious (bool): Flag indicating if the node is malicious.
-
-    Raises:
-        HTTPException: If the underlying HTTP POST request fails.
-    """
-    url = f"{controller_base_url()}/nodes/update"
-    data = {
-        "node_uid": uid,
-        "node_idx": idx,
-        "node_ip": ip,
-        "node_port": port,
-        "node_role": role,
-        "node_neighbors": neighbors,
-        "node_latitude": latitude,
-        "node_longitude": longitude,
-        "node_timestamp": timestamp,
-        "node_federation": federation,
-        "node_round": round_number,
-        "node_scenario_name": scenario_name,
-        "node_run_hash": run_hash,
-        "malicious": malicious,
-    }
-    await controller_post(url, data)
 
 
 async def remove_nodes_by_scenario_name(scenario_name):
@@ -2432,7 +2383,6 @@ async def nebula_update_node(scenario_name: str, request: Request, session: dict
                 "ip": config["network_args"]["ip"],
                 "port": str(config["network_args"]["port"]),
                 "role": config["device_args"]["role"],
-                "malicious": config["device_args"]["malicious"],
                 "neighbors": config["network_args"]["neighbors"],
                 "latitude": config["mobility_args"]["latitude"],
                 "longitude": config["mobility_args"]["longitude"],
@@ -2717,56 +2667,56 @@ async def statistics_proxy(request: Request, path: str = None, session: dict = D
     Raises:
         HTTPException: 401 Unauthorized if the user is not authenticated.
     """
-    if "user" in session:
-        query_string = urlencode(request.query_params)
+    if "user" not in session:
+        raise HTTPException(status_code=401)
 
-        tb_host = os.environ.get("NEBULA_TENSORBOARD_HOST", "127.0.0.1")
-        url = f"http://{tb_host}:{settings.statistics_port}"
-        tensorboard_url = f"{url}{('/' + path) if path else ''}" + ("?" + query_string if query_string else "")
+    query_string = urlencode(request.query_params)
 
-        headers = {key: value for key, value in request.headers.items() if key.lower() != "host"}
+    tb_host = os.environ.get("NEBULA_TENSORBOARD_HOST", "127.0.0.1")
+    url = f"http://{tb_host}:{settings.statistics_port}"
+    tensorboard_url = f"{url}{('/' + path) if path else ''}" + ("?" + query_string if query_string else "")
 
-        response = requests.request(
+    excluded_request_headers = {"host", "cookie", "authorization", "connection", "content-length", "transfer-encoding"}
+    headers = {key: value for key, value in request.headers.items() if key.lower() not in excluded_request_headers}
+
+    excluded_response_headers = {
+        "content-encoding",
+        "content-length",
+        "transfer-encoding",
+        "connection",
+    }
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        response = await client.request(
             method=request.method,
             url=tensorboard_url,
             headers=headers,
-            data=await request.body(),
+            content=await request.body(),
             cookies=request.cookies,
-            allow_redirects=False,
+            follow_redirects=False,
         )
 
-        excluded_headers = [
-            "content-encoding",
-            "content-length",
-            "transfer-encoding",
-            "connection",
-        ]
+    filtered_headers = [
+        (name, value) for name, value in response.headers.items() if name.lower() not in excluded_response_headers
+    ]
 
-        filtered_headers = [
-            (name, value) for name, value in response.raw.headers.items() if name.lower() not in excluded_headers
-        ]
+    content_type = response.headers.get("content-type", "")
+    if "text/html" in content_type:
+        content = response.text
+        content = content.replace("url(/", "url(/platform/statistics/")
+        content = content.replace('src="/', 'src="/platform/statistics/')
+        content = content.replace('href="/', 'href="/platform/statistics/')
+        return Response(content, response.status_code, dict(filtered_headers))
 
-        if "text/html" in response.headers["Content-Type"]:
-            content = response.text
-            content = content.replace("url(/", "url(/platform/statistics/")
-            content = content.replace('src="/', 'src="/platform/statistics/')
-            content = content.replace('href="/', 'href="/platform/statistics/')
-            response = Response(content, response.status_code, dict(filtered_headers))
-            return response
+    if path and path.endswith(".js"):
+        content = response.text
+        content = content.replace(
+            "experiment/${s}/data/plugin",
+            "nebula/statistics/experiment/${s}/data/plugin",
+        )
+        return Response(content, response.status_code, dict(filtered_headers))
 
-        if path and path.endswith(".js"):
-            content = response.text
-            content = content.replace(
-                "experiment/${s}/data/plugin",
-                "nebula/statistics/experiment/${s}/data/plugin",
-            )
-            response = Response(content, response.status_code, dict(filtered_headers))
-            return response
-
-        return Response(response.content, response.status_code, dict(filtered_headers))
-
-    else:
-        raise HTTPException(status_code=401)
+    return Response(response.content, response.status_code, dict(filtered_headers))
 
 
 @app.get("/experiment/{path:path}")

@@ -156,16 +156,18 @@ const ScenarioActions = {
 
             if (response.redirected) {
                 window.location.href = response.url;
-            } else {
+            } else if (response.status === 401 || response.status === 403) {
                 this._showInfoAfterConfirmHidden(
                     'You are not allowed to remove a scenario with demo role.'
                 );
+            } else {
+                // The row may already be gone from the database: reload to show
+                // the real state instead of keeping the stale row on screen.
+                window.location.reload();
             }
         } catch (error) {
             console.error('Error:', error);
-            this._showInfoAfterConfirmHidden(
-                'An unexpected error occurred while removing the scenario.'
-            );
+            window.location.reload();
         }
     }
 };
