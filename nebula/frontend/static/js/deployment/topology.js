@@ -170,6 +170,7 @@ const TopologyManager = (function() {
             updateGraph();
         } else {
             const containerId = '3d-graph';
+            try {
             Graph = ForceGraph3D()(document.getElementById(containerId))
                 .graphData(gData)
                 .nodeThreeObject(createNodeObject)
@@ -191,6 +192,10 @@ const TopologyManager = (function() {
                 .linkCurvature(0.25)
                 .linkDirectionalParticleResolution(2)
                 .linkDirectionalParticleColor(() => '#ff0000');
+            } catch (e) {
+                console.warn('WebGL graph unavailable:', e);
+                Graph = null;
+            }
         }
 
         // Update neighbors

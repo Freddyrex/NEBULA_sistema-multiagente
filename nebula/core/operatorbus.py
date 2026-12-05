@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from nebula.core.engine import Engine
 
 OPERATOR_COMMANDS_DIRNAME = "operator_commands"
-DEFAULT_POLL_INTERVAL_S = 5.0
+DEFAULT_POLL_INTERVAL_S = 2.0
 DEFAULT_COMMAND_TTL_S = 300.0
 
 # Actions served by the node-side operator bus (chatbot "act" mode).

@@ -83,80 +83,80 @@ class Scenario:
 
     def __init__(
         self,
-        scenario_title,
-        scenario_description,
-        deployment,
-        federation,
-        topology,
-        nodes,
-        nodes_graph,
-        n_nodes,
-        matrix,
-        dataset,
-        iid,
-        partition_selection,
-        partition_parameter,
-        model,
-        agg_algorithm,
-        rounds,
-        logginglevel,
-        report_status_data_queue,
-        accelerator,
-        gpu_id,
-        network_subnet,
-        network_gateway,
-        epochs,
-        attack_params,
-        reputation,
-        random_geo,
-        latitude,
-        longitude,
-        mobility,
-        network_simulation,
-        mobility_type,
-        radius_federation,
-        scheme_mobility,
-        round_frequency,
-        mobile_participants_percent,
-        additional_participants,
-        schema_additional_participants,
-        with_trustworthiness,
-        robustness_pillar,
-        resilience_to_attacks,
-        algorithm_robustness,
-        client_reliability,
-        privacy_pillar,
-        technique,
-        uncertainty,
-        indistinguishability,
-        fairness_pillar,
-        selection_fairness,
-        performance_fairness,
-        class_distribution,
-        outcome_fairness,
-        explainability_pillar,
-        interpretability,
-        post_hoc_methods,
-        accountability_pillar,
-        factsheet_completeness,
-        monitoring,
-        architectural_soundness_pillar,
-        client_management,
-        optimization,
-        federation_management,
-        sustainability_pillar,
-        energy_source,
-        hardware_efficiency,
-        federation_complexity,
-        random_topology_probability,
-        with_sa,
-        strict_topology,
-        sad_candidate_selector,
-        sad_model_handler,
-        sar_arbitration_policy,
-        sar_neighbor_policy,
-        sar_training,
-        sar_training_policy,
+        scenario_title="scenario",
+        scenario_description="",
+        deployment="docker",
+        federation="DFL",
+        topology="Fully",
+        nodes={},
+        nodes_graph={},
+        n_nodes=0,
+        matrix=[],
+        dataset="MNIST",
+        iid=False,
+        partition_selection="dirichlet",
+        partition_parameter=0.5,
+        model="MLP",
+        agg_algorithm="FedAvg",
+        rounds=10,
+        logginglevel=False,
+        report_status_data_queue=True,
+        accelerator="cpu",
+        gpu_id=[],
+        network_subnet="172.20.0.0/16",
+        network_gateway="172.20.0.1",
+        epochs=1,
+        attack_params=None,
+        reputation=None,
+        random_geo=False,
+        latitude=0,
+        longitude=0,
+        mobility=False,
+        network_simulation=False,
+        mobility_type="random",
+        radius_federation=1000,
+        scheme_mobility="random",
+        round_frequency=1,
+        mobile_participants_percent=100,
+        additional_participants=[],
+        schema_additional_participants="random",
+        with_trustworthiness=False,
+        robustness_pillar="0",
+        resilience_to_attacks="0",
+        algorithm_robustness="0",
+        client_reliability="0",
+        privacy_pillar="0",
+        technique="0",
+        uncertainty="0",
+        indistinguishability="0",
+        fairness_pillar="0",
+        selection_fairness="0",
+        performance_fairness="0",
+        class_distribution="0",
+        outcome_fairness="0",
+        explainability_pillar="0",
+        interpretability="0",
+        post_hoc_methods="0",
+        accountability_pillar="0",
+        factsheet_completeness="0",
+        monitoring="0",
+        architectural_soundness_pillar="0",
+        client_management="0",
+        optimization="0",
+        federation_management="0",
+        sustainability_pillar="0",
+        energy_source="0",
+        hardware_efficiency="0",
+        federation_complexity="0",
+        random_topology_probability=0.5,
+        with_sa=True,
+        strict_topology=False,
+        sad_candidate_selector="Distance",
+        sad_model_handler="std",
+        sar_arbitration_policy="sap",
+        sar_neighbor_policy="Distance",
+        sar_training=False,
+        sar_training_policy="Broad-Propagation Strategy",
         dp=None,
         feature_squeezing=None,
         adversarial_training=None,
@@ -176,12 +176,12 @@ class Scenario:
         # Sprint 6 (agente adaptativo): reanudación enlazada. from_scenario es
         # alias de lectura de parent_scenario (algunos clientes lo envían así).
         from_scenario=None,
+        network_disconnection_level="bajo",
         # Fase 4 (SMAC Copilot): linaje del borrador y pista de topología. Los
         # acepta el constructor para que el POST de creación con `?draft` no
         # falle; topology_hint es de solo lectura de la UI (no debe persistir).
         derived_from=None,
-        topology_hint=None,
-    ):
+        topology_hint=None,    ):
         """
         Initialize a Scenario instance.
 
@@ -326,6 +326,7 @@ class Scenario:
         self.parent_scenario = parent_scenario or from_scenario
         self.checkpoint_args = checkpoint_args if isinstance(checkpoint_args, dict) else {}
         self.resume_from = resume_from if isinstance(resume_from, dict) else {}
+        self.network_disconnection_level = network_disconnection_level or "bajo"
 
     def attack_node_assign(
         self,
@@ -641,10 +642,42 @@ class Scenario:
         # Create a copy of the data to avoid modifying the original
         scenario_data = data.copy()
 
+        # Fill missing/None values with constructor defaults so partial payloads
+        # (e.g. a scenario created with only a few selected parameters) still
+        # build a valid Scenario instead of raising TypeError.
+        try:
+            import inspect as _inspect
+
+            _sig = _inspect.signature(cls.__init__)
+            for _name, _param in _sig.parameters.items():
+                if _name == "self":
+                    continue
+                if _name not in scenario_data or scenario_data.get(_name) is None:
+                    if _param.default is not _inspect.Parameter.empty:
+                        scenario_data[_name] = _param.default
+        except Exception:
+            pass
+
         # Validate the user controlled fields before they reach paths or commands
         federation = scenario_data.get("federation")
         if federation is not None:
             scenario_data["federation"] = _safe_component(federation)
+
+        # Normalize optional container fields.
+        if not isinstance(scenario_data.get("attack_params"), dict):
+            scenario_data["attack_params"] = {"attacks": "No Attack"} if scenario_data.get("attack_params") is None else {}
+        if not isinstance(scenario_data.get("reputation"), dict):
+            scenario_data["reputation"] = {
+                "enabled": False, "metrics": {}, "initial_reputation": 0.2, "weighting_factor": "dynamic"
+            } if scenario_data.get("reputation") is None else (scenario_data.get("reputation") or {})
+        if not isinstance(scenario_data.get("dp"), dict):
+            scenario_data["dp"] = None
+        if not isinstance(scenario_data.get("nodes"), dict):
+            scenario_data["nodes"] = {}
+        if not isinstance(scenario_data.get("nodes_graph"), (dict, list)):
+            scenario_data["nodes_graph"] = {}
+        if scenario_data.get("gpu_id") is None:
+            scenario_data["gpu_id"] = []
 
         # Create the scenario object
         scenario = cls(**scenario_data)
@@ -739,7 +772,7 @@ class ScenarioManagement:
         # Save the scenario configuration
         scenario_file = os.path.join(self.config_dir, "scenario.json")
         with open(scenario_file, "w") as f:
-            json.dump(scenario, f, sort_keys=False, indent=2)
+            json.dump(vars(self.scenario), f, sort_keys=False, indent=2, default=str)
 
         os.chmod(scenario_file, 0o600)
 
@@ -803,6 +836,9 @@ class ScenarioManagement:
             else:
                 participant_config["network_args"]["port"] = int(node_config["port"])
             participant_config["network_args"]["simulation"] = self.scenario.network_simulation
+            participant_config["network_args"]["disconnection_level"] = getattr(
+                self.scenario, "network_disconnection_level", "bajo"
+            )
             participant_config["device_args"]["idx"] = node_config["id"]
             participant_config["device_args"]["start"] = node_config["start"]
             participant_config["device_args"]["role"] = node_config["role"]
@@ -1018,6 +1054,18 @@ class ScenarioManagement:
                     },
                 }
             participant_config["trustworthiness"] = self.scenario.with_trustworthiness
+            # Propagate adaptive-agent flags selected in the UI so the scenario
+            # actually runs with them.
+            participant_config.setdefault("adaptive_args", {})
+            if isinstance(self.scenario.adaptive_agent, dict):
+                for _k, _v in self.scenario.adaptive_agent.items():
+                    participant_config["adaptive_args"][_k] = _v
+            # Propagate scenario lineage (parent/derived_from) for continuity.
+            participant_config.setdefault("scenario_args", {})
+            if getattr(self.scenario, "parent_scenario", None):
+                participant_config["scenario_args"]["parent_scenario"] = self.scenario.parent_scenario
+            if isinstance(getattr(self.scenario, "derived_from", None), dict) and self.scenario.derived_from:
+                participant_config["scenario_args"]["derived_from"] = dict(self.scenario.derived_from)
             if self.scenario.with_trustworthiness:
                 participant_config["trust_args"] = {
                     "robustness_pillar": self.scenario.robustness_pillar,
@@ -1454,13 +1502,13 @@ class ScenarioManagement:
                     b_symmetric=True,
                     undirected_neighbor_num=2,
                 )
-        elif self.scenario.topology == "Fully":
+        elif self.scenario.topology in ("Fully", "FullMesh", "Full Mesh", "FullyConnected", "Full"):
             # Create a fully connected network
             topologymanager = TopologyManager(
                 scenario_name=self.scenario_name,
                 n_nodes=self.n_nodes,
                 b_symmetric=True,
-                undirected_neighbor_num=self.n_nodes - 1,
+                undirected_neighbor_num=max(2, self.n_nodes - 1),
             )
             topologymanager.generate_topology()
         elif self.scenario.topology == "Ring":

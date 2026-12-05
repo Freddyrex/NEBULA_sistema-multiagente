@@ -25,7 +25,12 @@ from nebula.config.defaults import (
     node_ips,
 )
 from nebula.controller.api import include_api, init_api
-from nebula.controller.database import scenario_set_all_status_to_finished, scenario_set_status_to_finished
+from nebula.controller.database import (
+    check_scenario_federation_completed,
+    scenario_set_all_status_to_finished,
+    scenario_set_status_to_completed,
+    scenario_set_status_to_finished,
+)
 from nebula.controller.http_helpers import remote_get, remote_post_form
 from nebula.utils import DockerUtils
 
@@ -720,7 +725,12 @@ async def set_scenario_status_to_finished(
     Returns:
         dict: A message confirming the operation.
     """
-    from nebula.controller.database import scenario_set_all_status_to_finished, scenario_set_status_to_finished
+    from nebula.controller.database import (
+    check_scenario_federation_completed,
+    scenario_set_all_status_to_finished,
+    scenario_set_status_to_completed,
+    scenario_set_status_to_finished,
+)
 
     try:
         if all:
@@ -831,6 +841,19 @@ async def list_nodes_by_scenario_name(
         raise HTTPException(status_code=500, detail="Internal server error")
 
     return nodes
+
+
+def _mark_scenario_completed_if_done(scenario_name: str) -> None:
+    """Flip a scenario to ``completed`` once the federation reached its last round.
+
+    Called after each node update and when a node reports ``done`` so the
+    transition never depends on the dashboard list being opened. Never raises.
+    """
+    try:
+        if check_scenario_federation_completed(scenario_name):
+            scenario_set_status_to_completed(scenario_name)
+    except Exception:
+        logging.exception("Error marking scenario %s as completed", scenario_name)
 
 
 @app.post("/nodes/{scenario_name}/update")

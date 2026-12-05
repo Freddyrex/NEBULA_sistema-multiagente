@@ -197,6 +197,7 @@ const MobilityManager = {
                 longitude: parseFloat(document.getElementById("longitude").value)
             },
             network_simulation: document.getElementById("networkSimulation").checked,
+            network_disconnection_level: (document.getElementById("networkDisconnectionLevel")?.value) || "bajo",
             mobilityType: document.getElementById("mobilitySelect").value,
             radiusFederation: parseInt(document.getElementById("radiusFederation").value),
             schemeMobility: document.getElementById("schemeMobilitySelect").value,
@@ -259,7 +260,10 @@ const MobilityManager = {
         }
 
         // Set mobility settings
-        document.getElementById("networkSimulation").checked = config.network_simulation,
+        document.getElementById("networkSimulation").checked = config.network_simulation;
+        if (document.getElementById("networkDisconnectionLevel")) {
+            document.getElementById("networkDisconnectionLevel").value = config.network_disconnection_level || "bajo";
+        }
         document.getElementById("mobilitySelect").value = config.mobilityType || "both";
         document.getElementById("radiusFederation").value = config.radiusFederation || 500;
         document.getElementById("schemeMobilitySelect").value = config.schemeMobility || "random";

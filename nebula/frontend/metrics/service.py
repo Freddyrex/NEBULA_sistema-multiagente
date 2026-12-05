@@ -108,6 +108,12 @@ def _global_series_map(df) -> dict[str, list[tuple[int, float]]]:
 
 _DIGEST_CACHE: dict[str, tuple[tuple, dict]] = {}
 
+# Caché de frames crudos por escenario. Leer todos los eventos TensorBoard de
+# todos los nodos es lo caro; ``summary`` + Nx``series`` no deben repetirlo.
+# Clave por mtime: si nada cambió en disco, se reutiliza. Los DataFrames no
+# se mutan aguas abajo (se filtran/copian); las warnings se devuelven en copia.
+_FRAMES_CACHE: dict[str, tuple[float, pd.DataFrame, list[str]]] = {}
+
 FINAL_REPORT_FILE = "NEBULA_final_report.md"
 
 
@@ -289,6 +295,11 @@ class MetricsService:
                     return path
             except (TypeError, ValueError, OSError):
                 pass
+            # Si el directorio del escenario no es escribible no reintentamos
+            # renderizar + escribir en cada petición (p. ej. logs root-owned).
+            scen_dir = os.path.dirname(path)
+            if os.path.exists(scen_dir) and not os.access(scen_dir, os.W_OK):
+                return None
             audit = read_audit_tail(self.log_dir, scenario, limit=500)
             try:
                 th = load_thresholds()
@@ -391,8 +402,24 @@ class MetricsService:
 
     # -- series ------------------------------------------------------------
     def _frames(self, scenario: str) -> tuple[pd.DataFrame, list[str]]:
+        # Caché por mtime: ``summary`` + Nx``series`` (+ ``available_metrics``)
+        # comparten una sola lectura de disco por escenario inalterada.
+        try:
+            mtime = self.provider.mtime(scenario)
+        except Exception:
+            mtime = None
+        try:
+            cache_name = self.provider.scenario_dir(scenario) or scenario
+        except Exception:
+            cache_name = scenario
+        if mtime is not None:
+            cached = _FRAMES_CACHE.get(cache_name)
+            if cached and cached[0] == mtime:
+                return cached[1], list(cached[2])
         res = self.provider.load(scenario)
         df = pd.DataFrame(res.rows, columns=SERIES_COLUMNS) if res.rows else pd.DataFrame(columns=SERIES_COLUMNS)
+        if mtime is not None:
+            _FRAMES_CACHE[cache_name] = (mtime, df, list(res.warnings))
         return df, res.warnings
 
     def _stitched_frames(self, scenario: str, df: pd.DataFrame, warnings: list[str]) -> tuple[pd.DataFrame, list[str]]:
@@ -420,12 +447,9 @@ class MetricsService:
                 if parent is None or ckpt is None:
                     break
                 try:
-                    pres = self.provider.load(str(parent))
+                    pdf, _ = self._frames(str(parent))
                 except Exception:
                     break
-                if not pres.rows:
-                    break
-                pdf = pd.DataFrame(pres.rows, columns=SERIES_COLUMNS)
                 if pdf.empty:
                     break
                 pdf = pdf[(pdf["scope"] == "node") & (pdf["round"] <= int(ckpt))].copy()
@@ -581,6 +605,9 @@ class MetricsService:
         if cached and cached[0] == cache_key:
             digest = cached[1]
             from_cache = True
+            # El digest cacheado conserva las rondas completadas calculadas a
+            # partir de las series; el meta recién leído las trae a None.
+            meta["rounds_completed"] = (digest.get("scenario") or {}).get("rounds_completed")
         else:
             df, warnings = self._frames(scenario)
             if not df.empty:

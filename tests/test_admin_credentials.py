@@ -313,5 +313,3 @@ def test_fresh_install_stores_the_admin_in_the_database(monkeypatch):
         database.add_user("segundo", "clave-segundo", "user")
         assert database.get_user_info("SEGUNDO")["role"] == "user"
         assert database.get_platform_admin()["user"] == admin["user"]
-
-

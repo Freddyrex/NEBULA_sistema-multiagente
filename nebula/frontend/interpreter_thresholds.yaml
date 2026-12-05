@@ -107,4 +107,3 @@ suggest_from_findings:
   # f1_recall_gap/low_recall con IID bajo → federación, solo con hipótesis
   # explícita; si no hay hipótesis cae en rejected[] con "no conviene".
   low_recall_federation: CFL
-

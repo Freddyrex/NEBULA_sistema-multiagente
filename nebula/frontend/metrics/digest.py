@@ -92,6 +92,9 @@ def build_digest(
             "converged_at": convergence_round(per_round) if metric != "round_time_s" else None,
             "rounds_with_data": int(per_round.shape[0]),
             "unit": _unit(metric),
+            # Dirección de mejora para que la UI pueda pintar el delta sin
+            # mantener una lista de métricas en el frontend.
+            "higher_is_better": hib,
         }
         # Ranking por nodo en la última ronda con datos
         final = m[m["round"] == last].set_index("node_id")["value"].sort_values(ascending=not hib)

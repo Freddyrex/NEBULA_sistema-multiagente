@@ -14,7 +14,7 @@ import sys
 import time
 import zipfile
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import aiohttp
 import requests
@@ -406,6 +406,17 @@ def get_session(request: Request) -> dict:
         dict: The session data dictionary stored in the request.
     """
     return request.session
+
+
+def _safe_login_redirect(next_url: str | None) -> str:
+    """Return a local platform URL for continuing after login."""
+    if not next_url:
+        return "/platform"
+
+    parsed = urlsplit(next_url)
+    if parsed.scheme or parsed.netloc or not (parsed.path == "/platform" or parsed.path.startswith("/platform/")):
+        return "/platform"
+    return parsed.geturl()
 
 
 SCENARIO_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -1616,12 +1627,28 @@ async def get_config_for_scenario(scenario_name: str, session: dict = Depends(ge
         return JSONResponse({"status": "error", "message": "Error decoding JSON file"})
 
 
+@app.get("/platform/login", response_class=HTMLResponse)
+async def nebula_login_page(
+    request: Request,
+    session: dict = Depends(get_session),
+):
+    """Render the login page and preserve a safe destination after sign-in."""
+    destination = _safe_login_redirect(request.query_params.get("next"))
+    if "user" in session:
+        return RedirectResponse(url=destination, status_code=status.HTTP_302_FOUND)
+    return templates.TemplateResponse(
+        "login.html",
+        {"request": request, "next_url": destination},
+    )
+
+
 @app.post("/platform/login")
 async def nebula_login(
     request: Request,
     session: dict = Depends(get_session),
     user: str = Form(...),
     password: str = Form(...),
+    next_url: str | None = Form(None, alias="next"),
 ):
     """
     Authenticate a user and initialize session data.
@@ -1645,7 +1672,10 @@ async def nebula_login(
         session["user"] = user_data.get("user")
         session["role"] = user_data.get("role")
         logging.info(f"Login successful for user: {user} with role: {user_data.get('role')}")
-        return JSONResponse({"message": "Login successful"}, status_code=200)
+        return JSONResponse(
+            {"message": "Login successful", "redirect_url": _safe_login_redirect(next_url)},
+            status_code=200,
+        )
     except HTTPException as e:
         if e.status_code == status.HTTP_401_UNAUTHORIZED:
             logging.exception(f"Login failed: Invalid credentials for user {user}")
@@ -2537,7 +2567,15 @@ async def nebula_stop_scenario(
     """
     if "user" in session:
         user = await get_user_by_scenario_name(scenario_name)
-        user_data = user_data_store[user]
+        user_data = user_data_store.get(user)
+        if user_data is None:
+            for _k, _v in user_data_store.items():
+                if str(_k).lower() == str(user).lower():
+                    user_data = _v
+                    break
+        if user_data is None:
+            user_data = UserData()
+            user_data_store[user] = user_data
 
         if session["role"] == "demo":
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
@@ -2677,7 +2715,10 @@ async def nebula_dashboard_statistics(request: Request, scenario_name: str = Non
     if scenario_name is not None:
         statistics_url += f"?smoothing=0&runFilter={scenario_name}"
 
-    return templates.TemplateResponse("statistics.html", {"request": request, "statistics_url": statistics_url})
+    return templates.TemplateResponse(
+        "statistics.html",
+        {"request": request, "statistics_url": statistics_url, "scenario_name": scenario_name or ""},
+    )
 
 
 @app.api_route("/platform/statistics/", methods=["GET", "POST"])
@@ -3294,6 +3335,47 @@ async def nebula_dashboard_download_logs_metrics(
         raise HTTPException(status_code=401)
 
 
+@app.get("/platform/api/operator-changes/{scenario_name}")
+async def nebula_operator_changes(scenario_name: str, session: dict = Depends(get_session)):
+    """Return operator (SMAC) commands applied to a scenario for highlighting."""
+    if "user" not in session:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Login required")
+    scenario_name = _validate_scenario_name(scenario_name)
+    await _require_scenario_access(session, scenario_name)
+
+    import glob as _glob
+    changes = []
+    base = os.environ.get("NEBULA_CONFIG_DIR")
+    if base:
+        folder = os.path.join(base, scenario_name, "operator_commands")
+        if os.path.isdir(folder):
+            for cmd_path in sorted(_glob.glob(os.path.join(folder, "*.json"))):
+                if ".result." in os.path.basename(cmd_path):
+                    continue
+                try:
+                    with open(cmd_path) as f:
+                        cmd = json.load(f)
+                except Exception:
+                    continue
+                cid = cmd.get("id") or os.path.splitext(os.path.basename(cmd_path))[0]
+                results = []
+                for res_path in _glob.glob(os.path.join(folder, f"{cid}.result.*.json")):
+                    try:
+                        with open(res_path) as f:
+                            results.append(json.load(f))
+                    except Exception:
+                        pass
+                changes.append({
+                    "id": cid,
+                    "action": cmd.get("action"),
+                    "params": cmd.get("params", {}),
+                    "target": cmd.get("target"),
+                    "issued_at": cmd.get("issued_at"),
+                    "results": results,
+                })
+    return JSONResponse({"status": "success", "changes": changes})
+
+
 @app.get("/platform/dashboard/deployment/", response_class=HTMLResponse)
 async def nebula_dashboard_deployment(request: Request, session: dict = Depends(get_session)):
     """
@@ -3310,7 +3392,8 @@ async def nebula_dashboard_deployment(request: Request, session: dict = Depends(
         HTTPException: 403 Forbidden when the role is not allowed to deploy scenarios.
     """
     if "user" not in session:
-        return RedirectResponse(url="/platform/login", status_code=status.HTTP_302_FOUND)
+        login_url = f"/platform/login?{urlencode({'next': request.url.path})}"
+        return RedirectResponse(url=login_url, status_code=status.HTTP_302_FOUND)
     _require_session_role(session, ROLE_ADMIN, ROLE_OPERATOR)
 
     scenario_running = await get_running_scenarios()
