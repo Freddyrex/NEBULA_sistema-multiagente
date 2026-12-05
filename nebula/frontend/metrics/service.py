@@ -622,6 +622,119 @@ class MetricsService:
         out.sort(key=lambda e: (e["ts"] or "", e["type"]))
         return out
 
+    def action_checkpoints(self, scenario: str) -> list[dict]:
+        """Return durable proposal-to-outcome records for architecture actions.
+
+        The post checkpoint is frozen at execution round + verification K once
+        those measurements exist. Until then the record stays explicitly pending.
+        """
+        check_scenario_id(scenario)
+        audit_path = os.path.join(self.log_dir or "", scenario, "smac_audit.jsonl")
+        checkpoint_path = os.path.join(self.log_dir or "", scenario, "smac_action_checkpoints.jsonl")
+        records: dict[str, dict] = {}
+        audit: list[dict] = []
+        try:
+            with open(audit_path) as f:
+                for line in f:
+                    try:
+                        row = json.loads(line)
+                    except (ValueError, TypeError):
+                        continue
+                    audit.append(row)
+                    payload = row.get("payload") or {}
+                    aid = payload.get("id")
+                    kind = payload.get("kind") or (records.get(str(aid)) or {}).get("kind")
+                    if not aid or kind not in ("propose_architecture_change", "select_aggregator"):
+                        continue
+                    item = records.setdefault(str(aid), {
+                        "action_id": str(aid), "kind": kind, "params": {}, "status": "proposed",
+                        "proposed_at": None, "accepted_at": None, "executed_round": None,
+                        "before": {}, "after": {}, "detail": "", "description": "",
+                    })
+                    event = row.get("event")
+                    item["kind"] = kind
+                    if event == "action_proposed":
+                        item["params"] = payload.get("params") or {}
+                        item["description"] = payload.get("description") or ""
+                        item["proposed_at"] = row.get("ts")
+                        item["status"] = "proposed"
+                    elif event == "action_confirmed":
+                        item["accepted_at"] = row.get("ts")
+                        item["status"] = "accepted"
+                    elif event == "action_rejected":
+                        item["status"] = "rejected"
+                        item["detail"] = payload.get("reason") or "Sugerencia rechazada"
+                    elif event == "action_executed":
+                        item["executed_round"] = payload.get("round")
+                        item["before"] = payload.get("baseline") or {}
+                        item["detail"] = payload.get("detail") or ""
+                        item["partial"] = bool(payload.get("partial"))
+                        item["status"] = ("partially_applied" if item["partial"] else "applied") \
+                            if payload.get("ok") is True else "failed"
+        except OSError:
+            pass
+
+        saved: dict[str, dict] = {}
+        try:
+            with open(checkpoint_path) as f:
+                for line in f:
+                    try:
+                        row = json.loads(line)
+                        if row.get("action_id"):
+                            saved[str(row["action_id"])] = row
+                    except (ValueError, TypeError):
+                        continue
+        except OSError:
+            pass
+
+        verification = {}
+        try:
+            thresholds = load_thresholds()
+            df, _warnings = self._frames(scenario)
+            completed = int(df["round"].max()) if not df.empty else None
+            due = due_verifications(audit, completed, thresholds=thresholds)
+            verification = {str(v.get("action_id")): v for v in due if v.get("action_id")}
+        except Exception:
+            pass
+
+        append_rows = []
+        for aid, item in records.items():
+            if aid in saved:
+                item.update(saved[aid])
+                item["status"] = "partially_verified" if item.get("partial") else "verified"
+                continue
+            due = verification.get(aid) or {}
+            item["due_round"] = due.get("due_round")
+            if item["status"] not in ("applied", "partially_applied"):
+                continue
+            item["status"] = ("partial_waiting" if item.get("partial") else "waiting") \
+                if due.get("status") != "ready" else ("partial_awaiting_metrics" if item.get("partial") else "awaiting_metrics")
+            if due.get("status") != "ready" or due.get("due_round") is None:
+                continue
+            try:
+                df, warns = self._frames(scenario)
+                df, _ = self._stitched_frames(scenario, df, warns)
+                post = df[(df["scope"] == "node") & (df["round"] == int(due["due_round"]))]
+                values = post.groupby("metric")["value"].mean().to_dict() if not post.empty else {}
+                if not values:
+                    continue
+                item["after"] = {str(k): float(v) for k, v in values.items()}
+                item["status"] = "partially_verified" if item.get("partial") else "verified"
+                item["checkpoint_round"] = int(due["due_round"])
+                item["saved_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+                append_rows.append(dict(item))
+            except Exception:
+                continue
+        if append_rows:
+            try:
+                os.makedirs(os.path.dirname(checkpoint_path), exist_ok=True)
+                with open(checkpoint_path, "a") as f:
+                    for row in append_rows:
+                        f.write(json.dumps(row) + "\n")
+            except OSError as e:
+                logging.warning("metrics | action checkpoint write failed (%s): %s", scenario, e)
+        return sorted(records.values(), key=lambda row: str(row.get("proposed_at") or ""))
+
     # -- summary (digest con caché) -----------------------------------------
     def summary(self, scenario: str, findings_enabled: bool = False) -> tuple[dict, dict]:
         """(payload, info). info incluye si vino de caché y tiempos (depura SLA).

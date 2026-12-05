@@ -354,7 +354,7 @@
 
     <div class="stats-block">
       <div class="stats-block-head">
-        <h3>Cambios confirmados y aplicados</h3>
+        <h3>Historial y puntos de guardado</h3>
         <span id="stats-change-count"></span>
       </div>
       <div id="stats-changes"><div class="stats-empty">Cargando…</div></div>
@@ -476,6 +476,9 @@
     var a = api();
     return a.scenarioAuditEvents ? a.scenarioAuditEvents(scenario)
       : '/platform/api/scenarios/' + enc + '/events';
+  }
+  function actionCheckpointsUrl() {
+    return '/platform/api/scenarios/' + enc + '/action-checkpoints';
   }
   function operatorUrl() {
     var a = api();
@@ -860,13 +863,54 @@
     });
   }
 
-  function renderChanges(changes, metricData, totalRounds) {
+  function renderChanges(changes, metricData, totalRounds, checkpoints) {
     changesHost.textContent = '';
-    if (!changes.length) {
-      changesHost.appendChild(el('div', 'stats-empty', 'No hay sugerencias confirmadas y ejecutadas para ubicar en estas métricas.'));
+    var savedIds = {};
+    (checkpoints || []).forEach(function(a){ if (a && a.action_id) savedIds[String(a.action_id)] = true; });
+    (checkpoints || []).forEach(function(a){
+      var card = el('div', 'stats-change');
+      card.style.borderLeftColor = a.status === 'failed' || a.status === 'rejected' ? T.error : colorFor(a.kind);
+      var stages = {proposed: 'Sugerida · pendiente de aceptación', accepted: 'Aceptada · falta registrar ejecución',
+        applied: 'Aplicada · esperando rondas de verificación', waiting: 'Aplicada · esperando rondas de verificación',
+        awaiting_metrics: 'Aplicada · esperando métricas del punto de guardado', verified: 'Aplicada · punto de guardado registrado',
+        partially_applied: 'Aplicada parcialmente · revisar nodos', partial_waiting: 'Aplicada parcialmente · esperando rondas',
+        partial_awaiting_metrics: 'Aplicada parcialmente · esperando métricas', partially_verified: 'Aplicación parcial · punto de guardado registrado',
+        failed: 'Aceptada · ejecución fallida', rejected: 'Rechazada'};
+      var head = el('div', 'stats-change-head');
+      head.appendChild(el('strong', null, labelForType(a.kind)));
+      head.appendChild(el('span', 'stats-change-round', stages[a.status] || 'Estado sin determinar'));
+      card.appendChild(head);
+      if (a.executed_round !== null && a.executed_round !== undefined)
+        card.appendChild(el('small', 'stats-change-status', 'Ronda de aplicación: r' + a.executed_round));
+      if (a.description) card.appendChild(el('div', 'stats-change-detail', a.description));
+      if (a.params && Object.keys(a.params).length)
+        card.appendChild(el('div', 'stats-change-detail', paramsText(a.params)));
+      if (a.detail) card.appendChild(el('div', 'stats-change-detail', a.detail));
+      if (a.status === 'verified' || a.status === 'partially_verified') {
+        card.appendChild(el('small', 'stats-change-status', 'Valores capturados en r' + a.checkpoint_round + ' · antes de la acción → después de la acción'));
+        var kpis = el('div', 'stats-kpis');
+        var names = Object.keys(a.after || {}).filter(function(name){ return a.before && a.before[name] !== undefined; });
+        names.slice(0, 6).forEach(function(name){
+          var before = num(a.before[name]), after = num(a.after[name]);
+          var cell = el('div', 'stats-kpi');
+          cell.appendChild(el('span', null, metricLabel(name)));
+          cell.appendChild(el('strong', null, fmtValue(before, {}) + ' → ' + fmtValue(after, {})));
+          cell.appendChild(el('small', deltaClass(after - before, {}), fmtDelta(after - before, {}) + ' · r' + a.executed_round + ' → r' + a.checkpoint_round));
+          kpis.appendChild(cell);
+        });
+        if (kpis.childNodes.length) card.appendChild(kpis);
+        else card.appendChild(el('div', 'stats-empty', 'Se guardó el resultado, pero no hay métricas comunes antes y después para calcular variación.'));
+      } else if (['waiting', 'applied', 'awaiting_metrics', 'partial_waiting', 'partially_applied', 'partial_awaiting_metrics'].indexOf(a.status) >= 0) {
+        card.appendChild(el('div', 'stats-empty', a.due_round ? 'El punto se guardará al llegar a r' + a.due_round + '.' : 'La auditoría no contiene ronda suficiente para fijar el punto de guardado.'));
+      }
+      changesHost.appendChild(card);
+    });
+    var visibleChanges = changes.filter(function(c){ return !c.id || !savedIds[String(c.id)]; });
+    if (!visibleChanges.length && !(checkpoints || []).length) {
+      changesHost.appendChild(el('div', 'stats-empty', 'No hay sugerencias registradas para este escenario.'));
       return;
     }
-    changes.forEach(function(c){
+    visibleChanges.forEach(function(c){
       var card = el('div', 'stats-change');
       card.style.borderLeftColor = colorFor(c.type);
 
@@ -964,13 +1008,15 @@
     Promise.all([
       getJSON(summaryUrl()),
       getJSON(auditEventsUrl()).catch(function(){ return {events: []}; }),
+      getJSON(actionCheckpointsUrl()).catch(function(){ return {actions: []}; }),
       getJSON(operatorUrl()).catch(function(){ return {changes: []}; })
     ]).then(function(res){
       var summary = res[0] || {};
       var meta = summary.scenario || {};
       var entries = summary.metrics || {};
       var events = (res[1] && res[1].events) || [];
-      var operator = (res[2] && res[2].changes) || [];
+      var checkpoints = (res[2] && res[2].actions) || [];
+      var operator = (res[3] && res[3].changes) || [];
 
       renderScenario(meta);
 
@@ -991,7 +1037,7 @@
         var seriesByName = {};
         names.forEach(function(name, i){ seriesByName[name] = seriesList[i]; });
         return {meta: meta, entries: entries, names: names, seriesByName: seriesByName,
-          events: events, operator: operator};
+          events: events, operator: operator, checkpoints: checkpoints};
       });
     }).then(function(pack){
       var changes = changeList(pack.events, pack.operator);
@@ -1027,7 +1073,7 @@
         });
       }
 
-      renderAll(pack.meta, metricData, changes, totalRounds);
+      renderAll(pack.meta, metricData, changes, totalRounds, pack.checkpoints);
     }).catch(renderError);
   }
 
@@ -1035,9 +1081,10 @@
   // sin volver a pedir datos al servidor.
   var lastRender = null;
 
-  function renderAll(meta, metricData, changes, totalRounds) {
+  function renderAll(meta, metricData, changes, totalRounds, checkpoints) {
     meta = meta || {};
-    lastRender = {meta: meta, metricData: metricData, changes: changes, totalRounds: totalRounds};
+    lastRender = {meta: meta, metricData: metricData, changes: changes, totalRounds: totalRounds,
+      checkpoints: checkpoints || []};
 
     // Recalcular con los tokens del tema actual (claro/oscuro).
     T = readTokens();
@@ -1050,8 +1097,9 @@
         ' / ' + (totalRounds !== null ? totalRounds : '—');
     }
     document.getElementById('stats-rounds').textContent = roundsLabel;
-    document.getElementById('stats-change-count').textContent = changes.length
-      ? changes.length + (changes.length === 1 ? ' aplicado' : ' aplicados') : '';
+    var actionCount = (checkpoints || []).length || changes.length;
+    document.getElementById('stats-change-count').textContent = actionCount
+      ? actionCount + (actionCount === 1 ? ' acción' : ' acciones') : '';
 
     renderVerdict(changes);
     renderSummary(changes);
@@ -1065,14 +1113,15 @@
     }
 
     renderLegend(changes);
-    renderChanges(changes, metricData, totalRounds);
+    renderChanges(changes, metricData, totalRounds, checkpoints);
   }
 
   // Re-lee los tokens y re-pinta cuando cambia el modo oscuro de la ventana.
   function refreshTheme() {
     T = readTokens();
     if (!lastRender) return;
-    renderAll(lastRender.meta, lastRender.metricData, lastRender.changes, lastRender.totalRounds);
+    renderAll(lastRender.meta, lastRender.metricData, lastRender.changes, lastRender.totalRounds,
+      lastRender.checkpoints);
   }
 
   function onThemeMutation() {

@@ -3267,6 +3267,16 @@ async def metrics_scenario_events(
     events = svc.events(scenario_id, node_id=node_id, types=kinds)
     return {"scenario": scenario_id, "count": len(events), "events": events}
 
+@app.get("/platform/api/scenarios/{scenario_id}/action-checkpoints")
+async def metrics_scenario_action_checkpoints(
+    scenario_id: str,
+    session: dict = Depends(get_session),
+):
+    """Lifecycle and saved before/after metric checkpoints for agent changes."""
+    await _require_scenario_access(session, scenario_id)
+    actions = _metrics_service().action_checkpoints(scenario_id)
+    return {"scenario": scenario_id, "count": len(actions), "actions": actions}
+
     # METRICS API END
 
 

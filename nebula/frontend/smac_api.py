@@ -865,6 +865,7 @@ def handle_propose(
             "id": registered[0]["id"],
             "kind": kind,
             "params": params,
+            "description": description or kind,
             "round": _rounds_completed_now(deps.log_dir, deps.databases_dir, scenario),
         },
     )
@@ -873,6 +874,9 @@ def handle_propose(
 
 async def _execute_record(deps: SmacDeps, record: dict) -> dict:
     """Execute a validated pending record and audit the outcome."""
+    # Freeze the measured baseline before the mutation so the saved checkpoint
+    # cannot accidentally use values read after an action has run.
+    projected, baseline = _projection_for(deps, record)
     # Fase B: capturar el snapshot pre-cambio (estado para revertir) ANTES de
     # ejecutar, para acciones reversibles (agregador/pausa).
     _capture_snapshot(deps, record)
@@ -887,17 +891,21 @@ async def _execute_record(deps: SmacDeps, record: dict) -> dict:
     else:
         record_metric("actions_executed_fail")
     # Sprint 7: toda ejecución audita costo proyectado + baseline + resultado.
-    projected, baseline = _projection_for(deps, record)
     payload = {
         "id": record["id"],
         "kind": record["kind"],
         # Sprint 3: params (con trigger/previous/new de la sugerencia) y
         # ronda de ejecución: traza métrica→prev/new→resultado.
         "params": record.get("params", {}),
+        "description": record.get("description", ""),
         "round": _rounds_completed_now(deps.log_dir, deps.databases_dir, record["scenario"]),
         "projected_cost": projected,
         "baseline": baseline,
         "ok": result.get("ok"),
+        "partial": bool(result.get("partial")),
+        "nodes_ok": result.get("nodes_ok", []),
+        "nodes_missing": result.get("nodes_missing", []),
+        "nodes_failed": result.get("nodes_failed", []),
         "detail": str(result.get("detail", ""))[:AUDIT_TRUNC_CHARS],
     }
     # Fase 4: traza el linaje del borrador (id, padre, cambios).
