@@ -184,6 +184,16 @@
     .stats-good { color: var(--nb-ok); }
     .stats-bad { color: var(--nb-error); }
     .stats-flat { color: var(--nb-text-muted); }
+    .stats-impact-note {
+        margin: 10px 0 0;
+        padding: 8px 10px;
+        border-left: 3px solid var(--nb-ok);
+        background: var(--nb-surface);
+        color: var(--nb-text-muted);
+        font-size: 0.72rem;
+        line-height: 1.45;
+    }
+    .stats-intervention-note { color: var(--nb-ok) !important; font-weight: 600; }
 
     .stats-block { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--nb-line); }
     .stats-block-head {
@@ -264,6 +274,7 @@
         gap: 8px;
     }
     .stats-change-head strong { color: var(--nb-text); font-size: 0.74rem; }
+    .stats-change-status { display: block; margin-top: 3px; color: var(--nb-ok); font-size: 0.68rem; }
     .stats-change-round {
         padding: 1px 6px;
         border: 1px solid var(--nb-line);
@@ -334,7 +345,7 @@
 
     <div class="stats-block">
       <div class="stats-block-head">
-        <h3>Evolución por ronda</h3>
+        <h3>Evolución y punto de intervención</h3>
         <span id="stats-rounds"></span>
       </div>
       <div id="stats-charts"><div class="stats-empty">Cargando…</div></div>
@@ -343,7 +354,7 @@
 
     <div class="stats-block">
       <div class="stats-block-head">
-        <h3>Cambios del agente</h3>
+        <h3>Cambios confirmados y aplicados</h3>
         <span id="stats-change-count"></span>
       </div>
       <div id="stats-changes"><div class="stats-empty">Cargando…</div></div>
@@ -552,15 +563,6 @@
     if (key === 'pending') return 'stats-status--warn';
     return 'stats-status--muted';
   }
-  function improvementScore(entry) {
-    var first = num(entry.first);
-    var final = num(entry.final);
-    var delta = num(entry.delta);
-    if (delta === null) return -Infinity;
-    var scale = Math.max(Math.abs(first === null ? 0 : first), Math.abs(final === null ? 0 : final), TINY);
-    var direction = entry.higher_is_better === false ? -1 : 1;
-    return (delta * direction) / scale;
-  }
   function deltaClass(delta, meta) {
     var d = num(delta);
     if (d === null) return 'stats-flat';
@@ -621,53 +623,38 @@
   function changeList(events, operator) {
     var byKey = {};
     events.forEach(function(e){
-      if (!e || !e.type || IGNORED_EVENTS[e.type]) return;
+      if (!e || !e.type || e.applied !== true || e.event !== 'action_executed') return;
       var round = (e.round === null || e.round === undefined) ? null : Number(e.round);
       if (!isFinite(round)) round = null;
-      var key = e.type + '@' + round;
-      var next = {
-        type: e.type,
+      var type = e.kind || e.type;
+      var key = e.action_id ? 'action:' + e.action_id : type + '@' + round;
+      byKey[key] = {
+        id: e.action_id,
+        type: type,
         round: round,
-        detail: e.detail,
+        detail: e.outcome_detail || e.detail,
         source: e.source,
-        ts: e.ts
+        ts: e.ts,
+        status: 'applied'
       };
-      var prev = byKey[key];
-      if (prev) {
-        // El evento del sistema (acción ejecutada) confirma la propuesta pero
-        // su detalle suele ser solo el nombre del evento: se conserva la
-        // descripción humana de la propuesta.
-        if (isBareDetail(next.detail, next.type) && !isBareDetail(prev.detail, prev.type)) {
-          next.detail = prev.detail;
-        }
-        if (prev.source === 'system' && e.source !== 'system') {
-          next.source = prev.source;
-          next.ts = prev.ts;
-        }
-      }
-      byKey[key] = next;
     });
     var list = Object.keys(byKey).map(function(k){ return byKey[k]; });
-    // Una acción ejecutada se ve como "action_executed" cuando el tipo no es
-    // uno de los cambios conocidos: si en la misma ronda ya hay una tarjeta
-    // más específica, la genérica sobra.
-    list = list.filter(function(item){
-      if (item.type !== 'action_executed') return true;
-      return !list.some(function(other){
-        return other !== item && other.round === item.round &&
-          other.type !== 'action_executed' && other.type !== 'action_proposed';
-      });
-    });
+    // Legacy operator commands count only when a node confirms success.
     operator.forEach(function(c){
-      if (!c || !c.action) return;
+      var results = c && Array.isArray(c.results) ? c.results : [];
+      var succeeded = results.some(function(r){
+        return r && (r.ok === true || r.success === true || String(r.status || '').toLowerCase() === 'success');
+      });
+      if (!c || !c.action || !succeeded) return;
       var round = roundForTs(events, c.issued_at);
-      if (list.some(function(x){ return x.type === c.action && x.round === round; })) return;
       list.push({
+        id: c.id,
         type: c.action,
         round: round,
         detail: paramsText(c.params),
         source: 'operator',
-        ts: c.issued_at
+        ts: c.issued_at,
+        status: 'applied'
       });
     });
     list.sort(function(a, b){
@@ -678,11 +665,19 @@
     });
     return list;
   }
-  function mean(points, from, to) {
-    var values = points.filter(function(p){ return p.round >= from && p.round <= to; })
-      .map(function(p){ return p.value; });
-    if (!values.length) return null;
-    return values.reduce(function(a, b){ return a + b; }, 0) / values.length;
+  function comparisonAround(item, change) {
+    if (change.round === null || change.round === undefined) return null;
+    var before = item.points.filter(function(p){ return p.round <= change.round; }).slice(-3);
+    var after = item.points.filter(function(p){ return p.round > change.round; }).slice(0, 3);
+    function avg(rows) {
+      if (!rows.length) return null;
+      return rows.reduce(function(total, p){ return total + p.value; }, 0) / rows.length;
+    }
+    function range(rows) {
+      if (!rows.length) return '';
+      return 'r' + rows[0].round + (rows.length > 1 ? '–r' + rows[rows.length - 1].round : '');
+    }
+    return {before: avg(before), after: avg(after), beforeRange: range(before), afterRange: range(after)};
   }
   function safeId(name) {
     return String(name || 'metric').replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -712,63 +707,27 @@
     if (meta.model) addPill('Modelo: ' + meta.model);
   }
 
-  function renderVerdict(changes, metricData) {
+  function renderVerdict(changes) {
     verdictHost.textContent = '';
     verdictHost.appendChild(el('strong', null, 'Resumen de impacto'));
-    var parts = [];
-    if (changes.length) {
-      var rounds = {};
-      changes.forEach(function(c){ if (c.round !== null && c.round !== undefined) rounds[c.round] = 1; });
-      var roundCount = Object.keys(rounds).length;
-      var text = changes.length === 1 ? '1 cambio aplicado' : changes.length + ' cambios aplicados';
-      if (roundCount) text += roundCount === 1 ? ' en 1 ronda.' : ' en ' + roundCount + ' rondas.';
-      else text += '.';
-      parts.push(text);
-    } else {
-      parts.push('No se registraron cambios automáticos en este escenario.');
+    if (!changes.length) {
+      verdictHost.appendChild(el('p', null,
+        'No hay sugerencias confirmadas y ejecutadas en el registro. Las curvas muestran el entrenamiento completo desde r0; esa mejora general no se puede atribuir a una sugerencia.'));
+      return;
     }
-
-    var best = null;
-    metricData.forEach(function(item){
-      var first = num(item.entry.first);
-      var final = num(item.entry.final);
-      if (first === null || final === null) return;
-      // Mejora relativa: así una métrica con unidades grandes (bytes) no
-      // eclipsa a otra con rango pequeño (exactitud).
-      var scale = Math.max(Math.abs(first), Math.abs(final), TINY);
-      var score = (final - first) * (higherIsBetter(item.meta) ? 1 : -1) / scale;
-      if (score > TINY && (!best || score > best.score)) {
-        best = {score: score, item: item, first: first, final: final};
-      }
-    });
-    if (best) {
-      parts.push('Mayor mejora: ' + metricLabel(best.item.name) + ' (' +
-        fmtValue(best.first, best.item.meta) + ' → ' + fmtValue(best.final, best.item.meta) + ').');
-    } else if (metricData.length) {
-      parts.push('Las métricas principales no muestran una mejora neta.');
-    } else {
-      parts.push('Sin métricas por ronda para comparar.');
-    }
-    verdictHost.appendChild(el('p', null, parts.join(' ')));
+    var rounds = changes.filter(function(c){ return c.round !== null; })
+      .map(function(c){ return 'r' + c.round; });
+    var where = rounds.length ? ' después de ' + rounds.join(', ') : '';
+    verdictHost.appendChild(el('p', null,
+      changes.length + (changes.length === 1 ? ' sugerencia confirmada y aplicada' : ' sugerencias confirmadas y aplicadas') +
+      where + '. La línea vertical marca cuándo se aplicó cada cambio. Las tarjetas comparan rondas cercanas antes y después; describen una variación observada, no prueban causalidad.'));
   }
 
-  function renderSummary(metricData) {
+  function renderSummary(changes) {
     summaryHost.textContent = '';
-    if (!metricData.length) return;
-    var grid = el('div', 'stats-kpis');
-    metricData.forEach(function(item){
-      var first = num(item.entry.first);
-      var final = num(item.entry.final);
-      var delta = (first !== null && final !== null) ? final - first : num(item.entry.delta);
-      var card = el('div', 'stats-kpi');
-      card.appendChild(el('span', null, metricLabel(item.name)));
-      card.appendChild(el('strong', null,
-        (first !== null ? fmtValue(first, item.meta) : '—') + ' → ' + fmtValue(final, item.meta)));
-      card.appendChild(el('small', deltaClass(delta, item.meta),
-        fmtDelta(delta, item.meta) + ' · ' + trendWord(delta, item.meta)));
-      grid.appendChild(card);
-    });
-    summaryHost.appendChild(grid);
+    if (!changes.length) return;
+    var text = 'Las cifras por cambio usan hasta 3 rondas con datos a cada lado. La ronda de aplicación pertenece al tramo previo; el tramo posterior empieza en la ronda siguiente.';
+    summaryHost.appendChild(el('div', 'stats-impact-note', text));
   }
 
   function drawChart(host, item, changes) {
@@ -776,7 +735,7 @@
     var title = el('div', 'stats-chart-title');
     title.appendChild(el('span', 'stats-chart-name', metricLabel(item.name)));
     var last = item.points.length ? item.points[item.points.length - 1] : null;
-    if (last) title.appendChild(el('span', 'stats-chart-final', fmtValue(last.value, item.meta)));
+    if (last) title.appendChild(el('span', 'stats-chart-final', 'fin ' + fmtValue(last.value, item.meta)));
     box.appendChild(title);
 
     if (!item.points.length) {
@@ -810,7 +769,15 @@
 
     var sub = el('div', 'stats-chart-sub');
     sub.appendChild(el('span', null, 'r' + minR + ' → r' + maxR));
-    sub.appendChild(el('span', null, higherIsBetter(item.meta) ? 'mayor es mejor' : 'menor es mejor'));
+    var relevantChanges = changes.filter(function(c){ return c.round !== null && c.round >= minR && c.round <= maxR; });
+    var changeRounds = [];
+    relevantChanges.forEach(function(c){
+      var label = 'r' + c.round;
+      if (changeRounds.indexOf(label) < 0) changeRounds.push(label);
+    });
+    sub.appendChild(el('span', relevantChanges.length ? 'stats-intervention-note' : null, relevantChanges.length
+      ? 'Aplicado tras ' + changeRounds.join(', ')
+      : 'Curva completa desde r0'));
     box.appendChild(sub);
 
     var svg = svgEl('svg', {viewBox: '0 0 ' + W + ' ' + H, role: 'img',
@@ -822,6 +789,15 @@
       var value = hi - f * (hi - lo);
       svgEl('text', {x: L - 4, y: y + 3, 'font-size': 7.5, fill: T.muted, 'text-anchor': 'end'}, svg)
         .textContent = axisLabel(value, item.meta);
+    });
+
+    // Shade rounds after a successful intervention; its recorded round is the
+    // last completed pre-change round, so the effect window starts at r + 1.
+    changes.forEach(function(c){
+      if (c.round === null || c.round === undefined || c.round < minR || c.round >= maxR) return;
+      var boundary = (X(c.round) + X(c.round + 1)) / 2;
+      svgEl('rect', {x: boundary, y: TOP, width: Math.max(0, L + plotW - boundary), height: plotH,
+        fill: T.ok, opacity: 0.07}, svg);
     });
 
     var gradientId = 'stats-grad-' + safeId(item.name);
@@ -851,13 +827,13 @@
 
     changes.forEach(function(c){
       if (c.round === null || c.round === undefined || c.round < minR || c.round > maxR) return;
-      var x = X(c.round);
+      var x = c.round < maxR ? (X(c.round) + X(c.round + 1)) / 2 : X(c.round);
       var color = colorFor(c.type);
       var marker = svgEl('line', {x1: x, x2: x, y1: TOP, y2: TOP + plotH,
-        stroke: color, 'stroke-width': 1.5, 'stroke-dasharray': '3 3',
+        stroke: color, 'stroke-width': 2, 'stroke-dasharray': '4 2',
         'vector-effect': 'non-scaling-stroke'}, svg);
-      svgEl('title', {}, marker).textContent = labelForType(c.type) + ' · ronda ' + c.round;
-      svgEl('circle', {cx: x, cy: TOP, r: 2.4, fill: color, stroke: T.surface, 'stroke-width': 1}, svg);
+      svgEl('title', {}, marker).textContent = labelForType(c.type) + ' aplicada después de r' + c.round;
+      svgEl('circle', {cx: x, cy: TOP, r: 3, fill: color, stroke: T.surface, 'stroke-width': 1}, svg);
     });
 
     svgEl('text', {x: L, y: H - 3, 'font-size': 8, fill: T.muted}, svg).textContent = 'r' + minR;
@@ -887,10 +863,9 @@
   function renderChanges(changes, metricData, totalRounds) {
     changesHost.textContent = '';
     if (!changes.length) {
-      changesHost.appendChild(el('div', 'stats-empty', 'No se registraron cambios automáticos en este escenario.'));
+      changesHost.appendChild(el('div', 'stats-empty', 'No hay sugerencias confirmadas y ejecutadas para ubicar en estas métricas.'));
       return;
     }
-    var windowSize = Math.max(1, Math.min(5, Math.round((totalRounds || 0) * 0.1)));
     changes.forEach(function(c){
       var card = el('div', 'stats-change');
       card.style.borderLeftColor = colorFor(c.type);
@@ -898,8 +873,9 @@
       var head = el('div', 'stats-change-head');
       head.appendChild(el('strong', null, labelForType(c.type)));
       head.appendChild(el('span', 'stats-change-round',
-        c.round === null || c.round === undefined ? 'sin ronda' : 'ronda ' + c.round));
+        c.round === null || c.round === undefined ? 'sin ronda' : 'aplicada tras r' + c.round));
       card.appendChild(head);
+      card.appendChild(el('small', 'stats-change-status', 'Confirmada y ejecutada'));
 
       if (!isBareDetail(c.detail, c.type)) {
         card.appendChild(el('div', 'stats-change-detail', c.detail));
@@ -909,19 +885,25 @@
         var kpis = el('div', 'stats-kpis');
         metricData.forEach(function(item){
           if (!item.points.length) return;
-          var before = mean(item.points, c.round - windowSize, c.round - 1);
-          var after = mean(item.points, c.round, c.round + windowSize - 1);
+          var comparison = comparisonAround(item, c);
+          if (!comparison) return;
+          var before = comparison.before;
+          var after = comparison.after;
           if (before === null && after === null) return;
           var delta = (before === null || after === null) ? null : after - before;
           var cell = el('div', 'stats-kpi');
           cell.appendChild(el('span', null, metricLabel(item.name)));
           cell.appendChild(el('strong', null, fmtValue(before, item.meta) + ' → ' + fmtValue(after, item.meta)));
           cell.appendChild(el('small', deltaClass(delta, item.meta),
-            delta === null ? 'sin datos antes/después'
-              : fmtDelta(delta, item.meta) + ' · ' + trendWord(delta, item.meta)));
+            delta === null ? 'faltan rondas para comparar ambos tramos'
+              : fmtDelta(delta, item.meta) + ' · variación observada · antes ' +
+                (comparison.beforeRange || 'sin datos') + ' · después ' + (comparison.afterRange || 'sin datos')));
           kpis.appendChild(cell);
         });
         if (kpis.childNodes.length) card.appendChild(kpis);
+        else card.appendChild(el('div', 'stats-empty', 'Aún no hay suficientes rondas medidas antes y después para comparar este cambio.'));
+      } else if (c.round === null || c.round === undefined) {
+        card.appendChild(el('div', 'stats-empty', 'La auditoría no guardó la ronda de ejecución; no se puede ubicar este cambio en la curva.'));
       }
       changesHost.appendChild(card);
     });
@@ -936,7 +918,7 @@
     document.getElementById('stats-meta-pills').textContent = '';
     verdictHost.textContent = '';
     verdictHost.appendChild(el('strong', null, 'Resumen de impacto'));
-    verdictHost.appendChild(el('p', null, 'Abre las estadísticas de un escenario para ver cómo el agente mejoró la federación.'));
+    verdictHost.appendChild(el('p', null, 'Abre un escenario para ver las intervenciones registradas y las métricas de cada ronda.'));
     chartsHost.textContent = '';
     chartsHost.appendChild(el('div', 'stats-empty', 'Sin escenario seleccionado.'));
     changesHost.textContent = '';
@@ -992,13 +974,13 @@
 
       renderScenario(meta);
 
+      var metricPriority = {f1_macro: 0, precision_macro: 1, recall_macro: 2, accuracy: 3, loss: 4};
       var names = Object.keys(entries)
         .filter(function(name){ return entries[name] && num(entries[name].rounds_with_data) !== 0; })
         .sort(function(a, b){
-          var sa = improvementScore(entries[a]);
-          var sb = improvementScore(entries[b]);
-          if (sa === sb) return 0;
-          return sb - sa;
+          var pa = metricPriority[a] === undefined ? 99 : metricPriority[a];
+          var pb = metricPriority[b] === undefined ? 99 : metricPriority[b];
+          return pa === pb ? a.localeCompare(b) : pa - pb;
         })
         .slice(0, MAX_METRICS);
 
@@ -1071,8 +1053,8 @@
     document.getElementById('stats-change-count').textContent = changes.length
       ? changes.length + (changes.length === 1 ? ' aplicado' : ' aplicados') : '';
 
-    renderVerdict(changes, metricData);
-    renderSummary(metricData);
+    renderVerdict(changes);
+    renderSummary(changes);
 
     chartsHost.textContent = '';
     metricData.forEach(function(item){

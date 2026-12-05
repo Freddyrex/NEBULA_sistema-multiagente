@@ -15,7 +15,7 @@ import time
 
 import pandas as pd
 
-from nebula.config.defaults import METRICS_SCHEMA_VERSION, SERIES_DEFAULT_POINTS, SERIES_HARD_CAP, S_TO_MS
+from nebula.config.defaults import METRICS_SCHEMA_VERSION, SERIES_DEFAULT_POINTS, S_TO_MS
 from nebula.frontend.exec_interpreter import (
     analyze_digest,
     due_verifications,
@@ -45,6 +45,22 @@ AUDIT_MAP: dict[str, tuple[str, str]] = {
 
 SERIES_COLUMNS = ["metric", "scope", "node_id", "round", "value", "ts"]
 EVENTS_COLUMNS = ["ts", "round", "node_id", "type", "source", "detail"]
+
+#: Colores para marcar eventos en la gráfica del dashboard. Los cambios de
+#: agregador y de arquitectura se denotan con colores distintos al resto.
+EVENT_COLORS: dict[str, str] = {
+    "select_aggregator": "#d95f02",
+    "propose_architecture_change": "#7c3aed",
+    "scenario_finished": "#28a745",
+    "action_proposed": "#0d6efd",
+    "action_confirmed": "#17a2b8",
+    "action_rejected": "#dc3545",
+    "action_executed": "#6c757d",
+    "analyze": "#20c997",
+    "answer": "#20c997",
+    "answer_degraded": "#ffc107",
+}
+CHANGE_COLORS = EVENT_COLORS
 
 #: Agregación canónica por ronda para cada métrica (los puntos TB crudos de
 #: ``loss``/red son por batch; la serie canónica es un valor por ronda).
@@ -548,6 +564,21 @@ class MetricsService:
                     etype, source = mapped
                     payload = e.get("payload") or {}
                     params = payload.get("params") or {}
+                    kind = payload.get("kind")
+                    # Keep the audit state separate from the action kind. The
+                    # impact panel must only attribute a change after a
+                    # successful execution, never from a proposal alone.
+                    if etype == "action_proposed":
+                        event_type = kind or etype
+                    elif etype == "action_executed" and kind in ("select_aggregator", "propose_architecture_change"):
+                        event_type = kind
+                    else:
+                        event_type = etype
+                    applied = (
+                        etype == "action_executed"
+                        and payload.get("ok") is True
+                        and kind not in ("propose_new_simulation", "resume_from", "stop_scenario")
+                    )
                     nid = params.get("node", payload.get("node_id", payload.get("node")))
                     try:
                         nid = int(str(nid)) if nid is not None else None
@@ -558,9 +589,15 @@ class MetricsService:
                             "ts": e.get("ts"),
                             "round": payload.get("round"),
                             "node_id": nid,
-                            "type": payload.get("kind", etype) if etype == "action_proposed" else etype,
+                            "type": event_type,
+                            "event": etype,
+                            "action_id": payload.get("id"),
+                            "applied": applied,
+                            "outcome_detail": payload.get("detail"),
+                            "kind": kind,
                             "source": source,
                             "detail": payload.get("description", e.get("event")),
+                            "color": EVENT_COLORS.get(event_type),
                         }
                     )
         except OSError:
@@ -574,6 +611,7 @@ class MetricsService:
                     "node_id": None,
                     "type": "scenario_finished",
                     "source": "system",
+                    "color": EVENT_COLORS.get("scenario_finished"),
                     "detail": f"Scenario {scenario} completed",
                 }
             )
