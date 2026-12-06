@@ -10,10 +10,14 @@ permissions:
   contents: read
 
 jobs:
-  lint:
+  validate:
+    name: validate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
       - uses: astral-sh/setup-uv@v3
       - run: uv sync --group frontend --group controller
       - run: uv run ruff check --no-fix nebula tests
@@ -22,6 +26,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
       - uses: astral-sh/setup-uv@v3
       - run: uv sync --group frontend --group controller --group core
       - run: PYTHONPATH=. uv run pytest tests -q
