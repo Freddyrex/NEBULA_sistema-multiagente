@@ -18,7 +18,7 @@ NEBULA_SOCK=nebula.sock
 NEBULA_FRONTEND_STATIC_DIR=/nebula/nebula/frontend/static
 NEBULA_FRONTEND_TEMPLATES_DIR=/nebula/nebula/frontend/templates
 echo "NEBULA_PRODUCTION: $NEBULA_PRODUCTION"
-if [ "$NEBULA_PRODUCTION" = "False" ]; then
+if [ "${NEBULA_PRODUCTION:-False}" = "False" ]; then
     echo "Starting Gunicorn in dev mode..."
     uvicorn app:app --uds /tmp/$NEBULA_SOCK --log-level debug --proxy-headers --forwarded-allow-ips 127.0.0.1 &
 else
@@ -26,11 +26,11 @@ else
     uvicorn app:app --uds /tmp/$NEBULA_SOCK --log-level info --proxy-headers --forwarded-allow-ips 127.0.0.1 &
 fi
 
-if [ "$NEBULA_ADVANCED_ANALYTICS" = "False" ]; then
+if [ "${NEBULA_ADVANCED_ANALYTICS:-False}" = "False" ]; then
     echo "Starting Tensorboard analytics"
     tensorboard --host 0.0.0.0 --port ${NEBULA_TENSORBOARD_PORT:-8080} --logdir $NEBULA_LOGS_DIR --window_title "NEBULA Statistics" --reload_interval 30 --max_reload_threads 10 --reload_multifile true &
 else
     echo "Advanced analytics are enabled"
 fi
 
-tail -f /dev/null
+wait -n

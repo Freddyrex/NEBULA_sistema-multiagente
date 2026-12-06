@@ -48,6 +48,8 @@ class NebulaNS(NetworkSimulator):
         self._network_conditions_lock = Locker("network_conditions_lock", async_lock=True)
         self._current_network_conditions = {}
         self._running = asyncio.Event()
+        self._disconnection_level = "leve"
+        self._loss_pct = 0.0
 
     @cached_property
     def cm(self):
@@ -68,6 +70,16 @@ class NebulaNS(NetworkSimulator):
             multicast = network_args.get("multicast_ip")
             if multicast:
                 self.IP_MULTICAST = str(multicast)
+            level = str(network_args.get("disconnection_level", "bajo") or "bajo").lower()
+            # Backward/forward aliases so old (leve/media/grave) and new
+            # (bajo/medio/alto) scenarios keep working.
+            aliases = {"leve": "bajo", "media": "medio", "grave": "alto"}
+            level = aliases.get(level, level)
+            self._disconnection_level = level
+            self._loss_pct = {
+                "bajo": 0.0, "medio": 5.0, "alto": 40.0,
+                "leve": 0.0, "media": 5.0, "grave": 20.0,
+            }.get(level, 0.0)
             # §7: net_sim desconocido falla alto (no fallback silencioso).
             backend = str(network_args.get("net_sim", "") or "").strip().lower()
             if backend and backend not in ("", "tc", "tcset", "none", "nebulanetworksimulator"):
@@ -106,7 +118,8 @@ class NebulaNS(NetworkSimulator):
                 ):
                     addr_ip = addr.split(":")[0]
                     self._set_network_condition_for_addr(
-                        self._node_interface, addr_ip, conditions["bandwidth"], conditions["delay"]
+                        self._node_interface, addr_ip, conditions["bandwidth"], conditions["delay"],
+                        loss=self._loss_pct,
                     )
                     self._set_network_condition_for_multicast(
                         self._node_interface,
@@ -145,6 +158,7 @@ class NebulaNS(NetworkSimulator):
                 network=addr_ip,
                 bandwidth=conditions["bandwidth"],
                 delay=conditions["delay"],
+                loss=self._loss_pct,
             )
 
             self._set_network_condition_for_multicast(

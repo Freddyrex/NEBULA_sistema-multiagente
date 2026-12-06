@@ -65,10 +65,14 @@ def test_llm_comprehension_wins_evil_url_dropped_no_dup():
     smac_chat._pending_actions.clear()
 
 
-def test_no_scenario_open_still_navigates_for_creation():
+def test_no_scenario_open_still_navigates_for_creation(monkeypatch):
 
-    from nebula.frontend import smac_chat
+    from nebula.frontend import smac_api, smac_chat
 
+    async def no_llm(*a, **k):
+        return None
+
+    monkeypatch.setattr(smac_api, "ask_gemini", no_llm)
     smac_chat._pending_actions.clear()
     smac_chat._RATE_BUCKETS.clear()
     with tempfile.TemporaryDirectory() as tmp:
@@ -81,7 +85,9 @@ def test_no_scenario_open_still_navigates_for_creation():
         assert NEW_SCENARIO_URL in out["reply"]
         st2, out2 = asyncio.run(handle_ask(
             _deps(tmp), {"user": "op", "role": "admin"}, "¿cómo va todo?", ""))
-        assert st2 == 400
+        assert st2 == 200
+        assert all(a.get("kind") != "navigate" for a in out2["actions"])
+        assert "escenario" in out2["reply"].lower()
     smac_chat._pending_actions.clear()
 
 

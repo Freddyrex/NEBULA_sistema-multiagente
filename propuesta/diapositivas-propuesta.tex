@@ -1,0 +1,109 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Diapositivas — AFAS sobre NEBULA (lineamientos de pdf/propuesta_proyecto.pdf
+% y pdf/Revision_Bibliografica_SMA_FL_2026-2.pdf)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\documentclass[10pt]{beamer}
+
+\usetheme{Madrid}
+\usecolortheme{default}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{booktabs}
+
+\title[AFAS sobre NEBULA]{Sistema Multi-Agente para la Selecci\'on y Conmutaci\'on Din\'amica de Arquitecturas de Aprendizaje Federado en Entornos Heterog\'eneos}
+\subtitle{AFAS sobre NEBULA -- Propuesta}
+\author[F.\ G.\ Valenzuela H.]{Freddy Gabriel Valenzuela Hurtado}
+\institute[U Yachay Tech]{Universidad Yachay Tech, Urcuqu\'i, Ecuador \and {\small 14 de octubre de 2026}}
+\date{}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\end{frame}
+
+\begin{frame}{Problema (4.1)}
+\begin{itemize}
+\item IoT hacia 40 mil millones de dispositivos y 200 ZB/a\~no; lo centralizado choca con latencia, ancho de banda y GDPR.
+\item FL entrena sin mover datos, pero sufre non-IID, \textit{stragglers}, cuellos de botella y selecci\'on/agregaci\'on.
+\item Lo normal hoy: topolog\'ia y agregaci\'on fijas antes de entrenar. RL solo optimiza selecci\'on de clientes; los LLM a\'un no est\'an en plataformas DFL reales.
+\end{itemize}
+\textbf{Brecha:} convertir {CenFL, SDFL, DFL} en decisi\'on reversible de tiempo de ejecuci\'on sobre NEBULA.
+\end{frame}
+
+\begin{frame}{Objetivos (4.2)}
+\textbf{General:} dise\~nar y evaluar un SMA que seleccione y conmute entre CenFL/SDFL/DFL con costo y estabilidad expl\'icitos.\\
+\textbf{Espec\'ificos:}
+\begin{enumerate}
+\item Caracterizar \textit{trade-offs} de CenFL/SDFL/DFL bajo heterogeneidad.
+\item Modelo de estado + funci\'on multiobjetivo con costo de transici\'on.
+\item SMA con agentes especializados y coordinador en tiempo de ejecuci\'on.
+\item Protocolo que preserve $w^t$ con factibilidad, hist\'eresis y \textit{dwell time}.
+\item Comparar vs.\ est\'aticos, heur\'istica y controlador \'unico, en parte en edge.
+\end{enumerate}
+\end{frame}
+
+\begin{frame}{Justificaci\'on (4.3)}
+\begin{itemize}
+\item Ninguna arquitectura domina en todo contexto; fijarla es sub\'optimo por dise\~no.
+\item Sin $C_{sw}$, hist\'eresis ni \textit{dwell time} el controlador oscila y reporta mejoras artificiales.
+\item Utilidad NEBULA: observadores (Core) $\rightarrow$ supervisor (Controller) con trazas legibles $\rightarrow$ visualizaci\'on (Frontend); transiciones con checkpoint $w^t$ y auditor\'ia.
+\item Nivel A interpretable primero; RL/LLM como extensi\'on y \textit{baselines}.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Marco resumido (5.1)}
+\begin{itemize}
+\item FedAvg itera distribuir $\rightarrow$ entrenar $\rightarrow$ agregar; FedProx tolera heterogeneidad.
+\item Modos: CenFL (estrella), SDFL ($K$ clusters con l\'ider), DFL (grafo P2P, $\lambda_2$).
+\item MDP $(S,A,P,R,\gamma)$: $s_t$ = telemetr\'ia, $A$ = \{KEEP, CenFL, SDFL, DFL\}, recompensa multiobjetivo.
+\item Agentes LLM: CoT/ReAct, perfil-memoria-plan-acci\'on; trazas legibles vs.\ RL opaco.
+\item NEBULA: Frontend + Controller + Core; inyecci\'on en los tres.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Relacionados y brecha (5.2)}
+{\scriptsize
+\begin{tabular}{@{}llll@{}}
+\toprule
+Trabajo & Aporte & M\'etrica & L\'imite \\
+\midrule
+FedCS / FedProx & Selecci\'on / proximal & Tiempo / +22\% & CenFL fijo \\
+FAVOR / FedMarl & RL/MARL selecci\'on & $-$49\% rondas & Solo clientes \\
+Fedstellar/NEBULA & Plataforma multi-modo & $-$32\% DFL & Modos fijos \\
+Pang / Agentic-FL & LLM pre-entreno/PoC & Accuracy & Sin runtime \\
+Compagnucci & Agentes reconfig.\ patrones & Overhead & No paradigma \\
+\bottomrule
+\end{tabular}}
+\vspace{0.2cm}
+\textbf{Brecha G1--G5:} nadie conmuta el paradigma online reversible con costo, hist\'eresis y estado preservado.
+\end{frame}
+
+\begin{frame}{Sistema propuesto (6)}
+\textbf{AFAS:} {KEEP, CenFL, SDFL, DFL} reversible; Architecture Manager $\neq$ Learning Engine (checkpoint $w^t$).\\
+Agentes (rendimiento, red, recursos, resiliencia, datos) + coordinador con confianza; LLM supervisor con traza legible.\\
+NEBULA: observadores (Core) $\rightarrow$ supervisor (Controller) $\rightarrow$ panel (Frontend).\\
+Ej.\ S2: \textit{stragglers} $\rightarrow$ SDFL por clusters; S3: ca\'ida $\rightarrow$ DFL.
+\end{frame}
+
+\begin{frame}{Avance ya implementado}
+{\scriptsize
+M\'etricas (F1/recall/precision, CPU/RAM/temp) + 7 tests $\cdot$ Int\'erprete \textit{analyze\_digest} + 16 tests $\cdot$ \textit{select\_aggregator} + test s3 $\cdot$ \textit{estimate\_cost} (5 \'items) + test s4 $\cdot$ checkpoint + tests s5/s6 $\cdot$ chat proponer/confirmar/ejecutar/auditar + JWT + Firebase.}
+\vspace{0.2cm}
+\textbf{Cambios vs.\ base:} agregador fijo $\rightarrow$ din\'amico; sin auth $\rightarrow$ JWT+Google; telemetr\'ia parcial $\rightarrow$ completa; claves fuera del c\'odigo. Falta: switch online CenFL/SDFL/DFL + testbed.
+\end{frame}
+
+\begin{frame}{Metodolog\'ia (6.1)}
+\textbf{Experimental cuantitativa + sprints} (8 fases sem.\ 1--24; niveles A/B/C).\\
+\textbf{Dise\~no:} VI = modo + perturbaciones ($\alpha$, netem, throttle, ca\'ida, \textit{churn}); VD = Acc/F1, TTA, bytes, energ\'ia, switches, $R_T$ vs.\ or\'aculo; control pareado $\geq$5 semillas.\\
+S0--S6 encadenados, 9 \textit{baselines}/ablaciones, validez interna/constructo/externa; RPi parcial. Riesgos mitigados: $C_{sw}+\delta+H$, checkpoint com\'un, \textit{fallback} sin LLM.
+\end{frame}
+
+\begin{frame}{Referencias clave (9)}
+{\scriptsize
+Baduwal 2026 (survey FL) $\cdot$ Mart\'inez 2023 (DFL) $\cdot$ Kairouz 2021 $\cdot$ McMahan 2017 (FedAvg) $\cdot$ Li 2020 (FedProx) $\cdot$ Nishio 2019 (FedCS) $\cdot$ Wang 2020 (FAVOR) $\cdot$ Zhang 2022 (FedMarl) $\cdot$ Fedstellar 2024 $\cdot$ NEBULA SIGCOMM 2025 $\cdot$ Vaswani 2017 / Brown 2020 / Wei 2022 / Yao 2023 $\cdot$ Jarczewski 2026 (Agentic-FL) $\cdot$ Pang 2026 $\cdot$ Compagnucci 2026.}
+\vspace{0.3cm}
+Documento: secciones 1, 4.1--4.3, 5.1--5.2, 6.1 y 9, estilo IEEE, figura AFAS y 3 tablas con t\'itulo.
+\end{frame}
+
+\end{document}

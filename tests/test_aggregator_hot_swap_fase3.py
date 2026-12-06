@@ -32,6 +32,19 @@ def _state_with_suggestion():
             "architecture": {"suggestions": []}}
 
 
+def _mock_operator(monkeypatch):
+    from nebula.frontend import smac_chat
+
+    calls = []
+
+    def fake(config_dir, scenario, target, action, params, **kwargs):
+        calls.append((scenario, target, action, params))
+        return {"ok": True, "nodes_ok": ["0", "1"], "nodes_missing": [], "nodes_failed": []}
+
+    monkeypatch.setattr(smac_chat, "execute_operator_action", fake)
+    return calls
+
+
 def _commands(tmp, scenario="demo"):
     folder = os.path.join(tmp, scenario, "operator_commands")
     out = []
@@ -50,9 +63,10 @@ def _audit(tmp, scenario="demo"):
     return [json.loads(l) for l in open(path)]
 
 
-def test_partial_change_does_not_resume_silently():
+def test_partial_change_does_not_resume_silently(monkeypatch):
     from nebula.frontend import smac_chat
 
+    calls = _mock_operator(monkeypatch)
     smac_chat._pending_actions.clear()
     with tempfile.TemporaryDirectory() as tmp:
         deps = _deps(tmp)
@@ -75,7 +89,7 @@ def test_partial_change_does_not_resume_silently():
         finally:
             smac_api.execute_action = real
         # No se emitió pause(all, False): la simulación sigue pausada.
-        params = [c["params"] for c in _commands(tmp)]
+        params = [c[3] for c in calls]
         assert {"paused": False} not in params
         assert {"paused": True} in params  # de la auto-pausa
         events = [l["event"] for l in _audit(tmp)]
@@ -84,9 +98,10 @@ def test_partial_change_does_not_resume_silently():
     smac_chat._pending_actions.clear()
 
 
-def test_full_change_resumes():
+def test_full_change_resumes(monkeypatch):
     from nebula.frontend import smac_chat
 
+    calls = _mock_operator(monkeypatch)
     smac_chat._pending_actions.clear()
     with tempfile.TemporaryDirectory() as tmp:
         deps = _deps(tmp)
@@ -107,15 +122,16 @@ def test_full_change_resumes():
             assert not out.get("partial")
         finally:
             smac_api.execute_action = real
-        params = [c["params"] for c in _commands(tmp)]
+        params = [c[3] for c in calls]
         assert {"paused": False} in params
         assert "auto_resumed" in [l["event"] for l in _audit(tmp)]
     smac_chat._pending_actions.clear()
 
 
-def test_reject_still_resumes():
+def test_reject_still_resumes(monkeypatch):
     from nebula.frontend import smac_chat
 
+    calls = _mock_operator(monkeypatch)
     smac_chat._pending_actions.clear()
     with tempfile.TemporaryDirectory() as tmp:
         deps = _deps(tmp)
@@ -124,7 +140,7 @@ def test_reject_still_resumes():
                                 {"node": "all", "algorithm": "Krum"}, "x")
         st, out = asyncio.run(handle_confirm(deps, _admin(), rec["id"], False))
         assert st == 200 and out["ok"] is False
-        params = [c["params"] for c in _commands(tmp)]
+        params = [c[3] for c in calls]
         assert {"paused": False} in params
     smac_chat._pending_actions.clear()
 

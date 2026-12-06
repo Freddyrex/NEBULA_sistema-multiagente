@@ -58,7 +58,7 @@ class IDLENeighborPolicy(NeighborPolicy):
         self.neighbors_lock.release()
         for addr in config[1]:
             self.nodes_known.add(addr)
-        self.addr
+        self.addr = config[2]
 
     async def accept_connection(self, source, joining=False):
         """

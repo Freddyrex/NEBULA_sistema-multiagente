@@ -1,15 +1,15 @@
 """Memoria de conversación del operador (Sprint 8).
 
-El chat con SMAC-Chat es un hilo único: cuando el operador pasa de una
-simulación terminada a una nueva creada con las mejoras que el propio agente
-sugirió, el escenario nuevo debe seguir sabiendo qué se discutió, qué se
-propuso y qué se rechazó.
+Cada escenario tiene su propia conversación: cuando el operador crea una
+simulación **derivada** de otra (linaje parent → child), el escenario nuevo
+continúa el hilo de su ancestro —qué se discutió, qué se propuso y qué se
+rechazó—. Los escenarios sin linaje no heredan el hilo de ningún otro.
 
 El transcript se persiste por usuario en
 ``<log_dir>/_conversations/<usuario>.json`` (mismo patrón de persistencia que
 la memoria de decisiones por escenario) y se inyecta en el snapshot del LLM
 como ``conversation`` (mensajes del escenario actual) y ``carried`` (mensajes
-de las simulaciones anteriores).
+de los escenarios ancestros).
 
 Nunca lanza excepciones: un fallo de disco degrada el contexto, no el chat.
 """
@@ -166,10 +166,13 @@ def build_conversation_context(
 ) -> dict[str, Any]:
     """Parte del snapshot con el hilo del operador.
 
-    ``messages`` = mensajes del escenario actual; ``carried`` = mensajes de las
-    simulaciones anteriores (los antecesores del linaje si se conocen; si no,
-    la simulación más reciente del usuario) para que una simulación nueva
-    creada con las sugerencias del agente continúe la misma conversación.
+    ``messages`` = mensajes del escenario actual; ``carried`` = mensajes de los
+    escenarios **ancestros** (linaje parent → child) cuando este escenario
+    deriva de ellos: así una simulación creada desde las sugerencias del
+    agente continúa la conversación de su simulación padre.
+
+    Un escenario **sin linaje** no hereda el hilo de ningún otro: cada
+    escenario tiene su propia conversación.
 
     Nunca lanza excepciones.
     """
@@ -189,23 +192,10 @@ def build_conversation_context(
         current_msgs = [_message(e) for e in entries if e.get("scenario") == current]
         carried: list[dict[str, Any]] = []
         carried_from: str | None = None
+        for anc in ancestors:
+            carried.extend(_message(e) for e in entries if e.get("scenario") == anc)
         if ancestors:
-            for anc in ancestors:
-                carried.extend(_message(e) for e in entries if e.get("scenario") == anc)
-            carried_from = ancestors[-1] if ancestors else None
-        else:
-            # Sin linaje conocido (escenario creado a mano): se arrastra la
-            # simulación más reciente del usuario, que es de donde sale la
-            # conversación que continúa.
-            others = [e for e in entries if e.get("scenario") != current]
-            last_scenario = str(others[-1].get("scenario") or "") if others else ""
-            if not last_scenario:
-                named = [str(e.get("scenario") or "") for e in others if e.get("scenario")]
-                last_scenario = named[-1] if named else ""
-            carried = [_message(e) for e in others if str(e.get("scenario") or "") == last_scenario]
-            if carried:
-                # "" = hilo general (sin escenario concreto).
-                carried_from = last_scenario
+            carried_from = ancestors[-1]
         scenarios: list[str] = []
         for entry in entries:
             name = str(entry.get("scenario") or "")

@@ -224,6 +224,12 @@ def _check_change_structure(change: dict) -> tuple[bool, str]:
             if change.get("algorithm") not in ("FedAvg", "Krum", "Median", "TrimmedMean"):
                 return False, f"algoritmo {change.get('algorithm')!r} no soportado"
         elif kind == "batch":
+            try:
+                batch_size = int(change.get("batch_size"))
+            except (TypeError, ValueError):
+                return False, "batch necesita batch_size entero"
+            if batch_size <= 0 or batch_size > 65536:
+                return False, f"batch_size {batch_size} fuera de rango (1..65536)"
             return True, ""  # execution explains the rebuild requirement
         elif kind == "federation":
             fed = change.get("to_federation", change.get("federation"))
@@ -641,6 +647,8 @@ def validate_for_backend(
     measured: dict[str, Any] | None = None,
     topology: dict[str, Any] | None = None,
     thresholds: dict[str, Any] | None = None,
+    *,
+    allow_unknown_batch_experiment: bool = False,
 ) -> tuple[bool, str, dict]:
     """Backend guard for propose_architecture_change (Sprint 4).
 
@@ -680,6 +688,19 @@ def validate_for_backend(
             if over:
                 return False, (f"rechazado por el backend: recálculo con datos medidos excede "
                                f"{over} aunque lo declarado pase"), cost
+            change = params.get("change") if isinstance(params.get("change"), dict) else {}
+            unknown_batch_experiment = (
+                allow_unknown_batch_experiment
+                and change.get("kind") in ("batch", "batch_size")
+                and bool(decision.get("reasons"))
+                and all(str(reason).startswith("beneficio desconocido")
+                        for reason in decision.get("reasons", []))
+            )
+            if not decision["worthwhile"] and unknown_batch_experiment:
+                return True, (
+                    "aceptado como borrador experimental de batch_size; "
+                    "el beneficio no es cuantificable hasta ejecutar la nueva corrida"
+                ), cost
             if not decision["worthwhile"]:
                 return False, f"rechazado por el backend: {decision['verdict']}", cost
             return True, "costo verificado con datos medidos", cost

@@ -58,7 +58,7 @@ class DistanceNeighborPolicy(NeighborPolicy):
             self.neighbors = config[0]
         for addr in config[1]:
             self.nodes_known.add(addr)
-        self.addr
+        self.addr = config[2]
 
         await EventManager.get_instance().subscribe_addonevent(GPSEvent, self._udpate_distances)
 

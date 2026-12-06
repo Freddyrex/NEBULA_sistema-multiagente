@@ -59,12 +59,13 @@
             lineageTitle: "Linaje", noLineage: "sin ejecuciones enlazadas",
             verifTitle: "Verificaciones", noVerif: "sin verificaciones",
             autoPaused: "Pausado por sugerencia pendiente", resume: "Reanudar",
-            accept: "Aceptar", decline: "Rechazar",
+            accept: "Aceptar", decline: "Rechazar", acceptNewRun: "Requiere una nueva ejecución",
             suggestionWhy: "por qué", beforeAfter: "antes → después",
             risk: "riesgo", keepAsIs: "Continuar sin cambiar",
             perNode: "resultado por nodo", nodesMissing: "sin respuesta",
             partialWarn: "Cambio PARCIAL: algunos nodos no confirmaron. La simulación sigue pausada.",
             resumedOk: "Cambio aplicado. Simulación reanudada.", resumeAsk: "¿Reanudar ahora?",
+            resumePending: "No se confirmó la reanudación; el escenario sigue pausado.",
             evaluated: "Evaluado (no conviene)"
         },
         en: {
@@ -110,12 +111,13 @@
             lineageTitle: "Lineage", noLineage: "no linked executions",
             verifTitle: "Verifications", noVerif: "no verifications",
             autoPaused: "Paused for pending suggestion", resume: "Resume",
-            accept: "Accept", decline: "Dismiss",
+            accept: "Accept", decline: "Dismiss", acceptNewRun: "Requires a new run",
             suggestionWhy: "why", beforeAfter: "before → after",
             risk: "risk", keepAsIs: "Continue without changing",
             perNode: "per-node result", nodesMissing: "no response",
             partialWarn: "PARTIAL change: some nodes did not confirm. The run stays paused.",
             resumedOk: "Change applied. Simulation resumed.", resumeAsk: "Resume now?",
+            resumePending: "Resume was not confirmed; the scenario remains paused.",
             evaluated: "Evaluated (not worthwhile)"
         }
     };
@@ -309,7 +311,19 @@
             drawMessage(t("loadError"), "invalid JSON");
             return;
         }
+        stopPollingIfFinished(state && state.status);
         render();
+    }
+
+    /* La capacitación termina cuando la federación alcanza su última ronda.
+       Cuando el escenario ya está cerrado no tiene sentido seguir consultando
+       el estado: se detiene el refresco automático (el botón lo reactiva). */
+    function stopPollingIfFinished(status) {
+        const st = ((status || "") + "").toLowerCase();
+        if (st !== "completed" && st !== "finished") return false;
+        if (timer) { clearInterval(timer); timer = null; }
+        autoRefresh = false;
+        return true;
     }
 
     function setStatus(text, cls) {
@@ -327,7 +341,9 @@
         const total = roundsTotal();
         const cur = (state.round === null || state.round === undefined) ? "—" : state.round;
         roundEl.textContent = t("round") + " " + cur + (total ? "/" + total : "");
-        algoEl.textContent = (state.config && state.config.aggregation) || "—";
+        const effectiveAggregation = (state.aggregator_policy && state.aggregator_policy.current) ||
+            (state.config && state.config.aggregation) || "—";
+        algoEl.textContent = effectiveAggregation;
         const nodes = Array.isArray(state.nodes) ? state.nodes : [];
         const edges = Array.isArray(state.edges) ? state.edges : [];
         const stragglers = Array.isArray(state.predicted_stragglers) ? state.predicted_stragglers : [];
@@ -354,7 +370,7 @@
             page: location.pathname,
             scenario_id: scenario(), scenario_status: st,
             round_visible: state.round, rounds: total,
-            aggregation: (state.config && state.config.aggregation) || "",
+            aggregation: effectiveAggregation === "—" ? "" : effectiveAggregation,
             nodes_total: nodes.length,
             nodes_running: counts.running, nodes_paused: counts.paused,
             nodes_finished: counts.finished, nodes_offline: counts.off,
@@ -362,6 +378,7 @@
             malicious: nodes.filter((n) => n && n.malicious).map((n) => n.idx),
             historic: isFallback, runtime_empty: isEmpty,
             selected_node: selected, node_ids: nodes.map((n) => n && n.idx),
+            lineage: (state.lineage || {}),
             findings_count: Array.isArray(state.findings) ? state.findings.length : 0,
             finding_types: Array.isArray(state.findings) ? state.findings.map((f) => f && f.type) : [],
             /* Chat flotante: sugerencias pendientes (para proponer/decidir sin
@@ -516,13 +533,25 @@
             const no = document.createElement("button");
             no.className = "btn btn-sm btn-outline-secondary";
             no.textContent = t("decline");
-            ok.onclick = () => acceptSuggestion(s, ok, no, box);
+            const needsNewRun = change.kind === "batch";
+            if (needsNewRun) {
+                ok.disabled = true;
+                ok.title = t("acceptNewRun");
+            } else {
+                ok.onclick = () => acceptSuggestion(s, ok, no, box);
+            }
             no.onclick = () => {
                 ok.disabled = true; no.disabled = true;
                 resumeRun(box);
             };
             row.appendChild(ok); row.appendChild(no);
             box.appendChild(row);
+            if (needsNewRun) {
+                const restartNote = document.createElement("div");
+                restartNote.className = "small text-warning mt-1";
+                restartNote.textContent = t("acceptNewRun");
+                box.appendChild(restartNote);
+            }
             const keep = document.createElement("div");
             keep.className = "small text-muted mt-1";
             keep.textContent = t("keepAsIs");
@@ -557,11 +586,13 @@
 
     async function resumeRun(box) {
         try {
-            await fetch(API.smacResume, {
+            const res = await fetch(API.smacResume, {
                 method: "POST", headers: { "Content-Type": "application/json" },
                 credentials: "same-origin", body: JSON.stringify({ scenario: scenario() }),
             });
-            if (box) appendNote(box, "⏸→▶ " + t("resume"), "text-muted");
+            const data = await res.json().catch(() => ({}));
+            if (box) appendNote(box, data.ok ? ("⏸→▶ " + t("resume")) : t("resumePending"),
+                                data.ok ? "text-muted" : "text-warning");
         } catch (e) {}
         fetchState();
     }
@@ -1008,9 +1039,17 @@
             const data = await res.json();
             appendNote(box, (data.ok ? "✅ " : "❌ ") + (data.detail || JSON.stringify(data)),
                        data.ok ? "text-success" : "text-danger");
+            if (data.retryable) { ok.disabled = false; no.disabled = false; }
             /* Fase 3: resultado por nodo + parcial NO reanuda en silencio. */
-            if (confirm && data && (data.node_results !== undefined || data.partial !== undefined)) {
+            if (confirm && data && (data.node_results !== undefined || data.partial !== undefined || data.resume_required)) {
                 renderNodeResults(box, data);
+            }
+            if (data.ok && typeof data.redirect === "string" &&
+                /^\/platform\/dashboard\/deployment\/\?draft=[0-9a-f]{12}$/.test(data.redirect)) {
+                // Structural/batch suggestions create a preloaded new-run draft;
+                // send the operator there so the accepted change can be started.
+                window.location.assign(data.redirect);
+                return;
             }
             if (data.ok) fetchState();
         } catch (e) {
@@ -1029,8 +1068,8 @@
         if (Array.isArray(data.nodes_failed) && data.nodes_failed.length) {
             appendNote(box, t("failed") + ": " + data.nodes_failed.join(", "), "text-danger");
         }
-        if (data.partial) {
-            appendNote(box, t("partialWarn"), "text-warning");
+        if (data.partial || data.resume_required) {
+            appendNote(box, data.partial ? t("partialWarn") : t("resumePending"), "text-warning");
             const row = document.createElement("div");
             row.className = "mt-1";
             const yes = document.createElement("button");
@@ -1039,7 +1078,7 @@
             yes.onclick = () => { yes.disabled = true; resumeRun(box); };
             row.appendChild(yes);
             box.appendChild(row);
-        } else {
+        } else if (data.auto_resumed === true) {
             appendNote(box, t("resumedOk"), "text-success");
         }
     }

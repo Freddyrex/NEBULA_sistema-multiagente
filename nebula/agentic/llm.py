@@ -17,7 +17,17 @@ from typing import Any, Protocol
 
 import httpx
 
-from nebula.core.smac_gemini import extract_json_object, gemini_schema_from_response_format
+from nebula.core.gemini_keys import (
+    mark_key_exhausted,
+    mark_key_invalid,
+    note_key_success,
+    split_api_keys,
+)
+from nebula.core.smac_gemini import (
+    extract_json_object,
+    fallback_model_chain,
+    gemini_schema_from_response_format,
+)
 
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 
@@ -84,17 +94,26 @@ def _body(
 
 
 class GeminiBackend:
-    """Gemini REST backend with a hard per-call timeout and safe degradation."""
+    """Gemini REST backend with key/model rotation, hard timeout, safe degradation."""
 
     def __init__(self, api_key: str, *, http_client: httpx.AsyncClient | None = None):
-        self._api_key = api_key or ""
+        # One key per line/comma: the crew rotates like the rest of the platform.
+        self._api_keys = split_api_keys(api_key)
+        self._api_key = self._api_keys[0] if self._api_keys else ""
         self._http_client = http_client
 
     @property
     def enabled(self) -> bool:
-        return bool(self._api_key)
+        return bool(self._api_keys)
 
-    async def complete_json(
+    def _ordered_keys(self) -> list[str]:
+        from nebula.core.gemini_keys import key_on_cooldown
+
+        usable = [key for key in self._api_keys if not key_on_cooldown(key)]
+        parked = [key for key in self._api_keys if key_on_cooldown(key)]
+        return usable + parked
+
+    async def complete_json(  # noqa: C901 - explicit retry/rotation branches
         self,
         messages: list[dict[str, str]],
         *,
@@ -106,69 +125,117 @@ class GeminiBackend:
         reasoning_effort: str = "low",
     ) -> LLMReply:
         started = time.monotonic()
-        if not self._api_key:
+        if not self._api_keys:
             return LLMReply(None, 0, error="no_api_key")
-        url = f"{GEMINI_BASE_URL}/models/{model}:generateContent"
-        headers = {"Content-Type": "application/json", "x-goog-api-key": self._api_key}
-        payload = _body(
-            messages,
-            schema=schema,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            reasoning_effort=reasoning_effort,
-        )
         retryable_status = {429, 500, 502, 503, 504}
-        for attempt in range(2):
-            remaining = max(1.0, timeout_s - (time.monotonic() - started))
-            try:
-                if self._http_client is None:
-                    async with httpx.AsyncClient(timeout=remaining) as client:
-                        response = await client.post(url, headers=headers, json=payload)
-                else:
-                    response = await self._http_client.post(url, headers=headers, json=payload)
-                response.raise_for_status()
-                data = response.json()
-                text = None
-                candidates = data.get("candidates") or [] if isinstance(data, dict) else []
-                if candidates:
-                    parts = ((candidates[0] or {}).get("content") or {}).get("parts") or []
-                    text = "".join(str(p.get("text") or "") for p in parts if isinstance(p, dict)) or None
-                parsed = extract_json_object(text)
-                usage = data.get("usageMetadata") or {} if isinstance(data, dict) else {}
-                latency = int((time.monotonic() - started) * 1000)
-                if parsed is None:
-                    return LLMReply(
-                        None,
-                        latency,
-                        input_tokens=usage.get("promptTokenCount"),
-                        output_tokens=usage.get("candidatesTokenCount"),
-                        error="invalid_json",
+        models = [model, *[m for m in fallback_model_chain(model) if m != model]]
+        last_error = "retry_exhausted"
+        owned_client = None
+        client = self._http_client
+        if client is None:
+            owned_client = httpx.AsyncClient(timeout=timeout_s)
+            client = owned_client
+        try:
+            for current_model in models:
+                url = f"{GEMINI_BASE_URL}/models/{current_model}:generateContent"
+                payload = _body(
+                    messages,
+                    schema=schema,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    reasoning_effort=reasoning_effort,
+                )
+                for attempt in range(2):
+                    transient = False
+                    for key in self._ordered_keys():
+                        try:
+                            headers = {"Content-Type": "application/json", "x-goog-api-key": key}
+                            response = await client.post(url, headers=headers, json=payload)
+                            response.raise_for_status()
+                            data = response.json()
+                            text = None
+                            candidates = data.get("candidates") or [] if isinstance(data, dict) else []
+                            if candidates:
+                                parts = (
+                                    ((candidates[0] or {}).get("content") or {}).get("parts") or []
+                                )
+                                text = (
+                                    "".join(
+                                        str(p.get("text") or "") for p in parts if isinstance(p, dict)
+                                    )
+                                    or None
+                                )
+                            parsed = extract_json_object(text)
+                            usage = data.get("usageMetadata") or {} if isinstance(data, dict) else {}
+                            latency = int((time.monotonic() - started) * 1000)
+                            if parsed is None:
+                                return LLMReply(
+                                    None,
+                                    latency,
+                                    input_tokens=usage.get("promptTokenCount"),
+                                    output_tokens=usage.get("candidatesTokenCount"),
+                                    error="invalid_json",
+                                )
+                            note_key_success(key)
+                            return LLMReply(
+                                parsed,
+                                latency,
+                                input_tokens=usage.get("promptTokenCount"),
+                                output_tokens=usage.get("candidatesTokenCount"),
+                            )
+                        except httpx.HTTPStatusError as e:
+                            status = e.response.status_code if e.response is not None else None
+                            if status in (401, 403):
+                                mark_key_invalid(key)
+                                last_error = str(status)
+                                continue
+                            if status == 429:
+                                mark_key_exhausted(key)
+                                last_error = "429"
+                                continue
+                            if status in retryable_status:
+                                transient = True
+                                last_error = str(status)
+                                continue
+                            logging.warning(
+                                "SMAC crew | Gemini call failed (status=%s, error=%s)",
+                                status if status is not None else "n/a",
+                                type(e).__name__,
+                            )
+                            return LLMReply(
+                                None,
+                                int((time.monotonic() - started) * 1000),
+                                error=f"{status}",
+                            )
+                        except (httpx.TimeoutException, httpx.TransportError) as e:
+                            transient = True
+                            last_error = type(e).__name__
+                            continue
+                        except Exception as e:
+                            logging.warning(
+                                "SMAC crew | Gemini call failed (status=%s, error=%s)",
+                                "n/a",
+                                type(e).__name__,
+                            )
+                            return LLMReply(
+                                None,
+                                int((time.monotonic() - started) * 1000),
+                                error=type(e).__name__,
+                            )
+                    budget_left = timeout_s - (time.monotonic() - started)
+                    if attempt == 0 and transient and budget_left > 1.5:
+                        await asyncio.sleep(min(0.5, budget_left / 2))
+                        continue
+                    break
+                if current_model != models[-1]:
+                    logging.warning(
+                        "SMAC crew | sin cuota en '%s'; rotando al siguiente modelo",
+                        current_model,
                     )
-                return LLMReply(
-                    parsed,
-                    latency,
-                    input_tokens=usage.get("promptTokenCount"),
-                    output_tokens=usage.get("candidatesTokenCount"),
-                )
-            except Exception as e:
-                response = getattr(e, "response", None)
-                status = getattr(response, "status_code", None)
-                transient = status in retryable_status or (
-                    status is None and isinstance(e, (httpx.TimeoutException, httpx.TransportError))
-                )
-                budget_left = timeout_s - (time.monotonic() - started)
-                if attempt == 0 and transient and budget_left > 1.5:
-                    await asyncio.sleep(min(0.5, budget_left / 2))
-                    continue
-                latency = int((time.monotonic() - started) * 1000)
-                error_type = type(e).__name__
-                logging.warning(
-                    "SMAC crew | Gemini call failed (status=%s, error=%s)",
-                    status if status is not None else "n/a",
-                    error_type,
-                )
-                return LLMReply(None, latency, error=f"{status or error_type}")
-        return LLMReply(None, int((time.monotonic() - started) * 1000), error="retry_exhausted")
+        finally:
+            if owned_client is not None:
+                await owned_client.aclose()
+        return LLMReply(None, int((time.monotonic() - started) * 1000), error=last_error)
 
 
 def hash_prompt(messages: list[dict[str, str]]) -> str:

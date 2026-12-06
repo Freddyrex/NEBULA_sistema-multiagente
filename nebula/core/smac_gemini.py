@@ -35,13 +35,23 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import random
 import re
 from typing import Any
 
 import httpx
 
+from nebula.core.gemini_keys import (
+    mark_key_exhausted,
+    mark_key_invalid,
+    note_key_success,
+    split_api_keys,
+)
+
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+FALLBACK_MODEL_ENV = "SMAC_GEMINI_FALLBACK_MODEL"
+DEFAULT_FALLBACK_MODEL = "gemini-3.1-flash-lite"
 
 #: Backoff after attempts 1 and 2 (+jitter) on throttling/overload.
 GEMINI_RETRY_DELAYS = (3.0, 12.0)
@@ -247,6 +257,7 @@ async def gemini_json_completion(
 ) -> dict[str, Any] | None:
     """Request a structured JSON completion from the Gemini API.
 
+    If the primary model remains rate-limited, this function uses one configured fallback model.
     Defaults (§4): SMAC_TEMPERATURE=0.2 (bajo para JSON), SMAC_MAX_TOKENS=4096
     vía `nebula.config.defaults` en los callers; aquí solo fallback seguro.
 
@@ -270,12 +281,120 @@ async def gemini_json_completion(
         dict | None: Parsed JSON object, or None on any failure (safe
         degradation: callers proceed without the LLM).
     """
-    if not api_key:
+    keys = split_api_keys(api_key)
+    if not keys:
         return None
-    return await _https_completion(
+    fallback_models = fallback_model_chain(model)
+    # One HTTP client for the whole retry/rotation chain: reusing the
+    # connection pool avoids a TLS handshake on every key/model attempt.
+    owned_client = None
+    client = http_client
+    if client is None:
+        owned_client = httpx.AsyncClient(timeout=timeout_s)
+        client = owned_client
+    try:
+        return await _https_completion(
+            messages=messages,
+            model=model,
+            api_keys=keys,
+            response_format=response_format,
+            reasoning_effort=reasoning_effort,
+            temperature=temperature,
+            top_p=top_p,
+            max_completion_tokens=max_completion_tokens,
+            timeout_s=timeout_s,
+            http_client=client,
+            fallback_models=fallback_models,
+        )
+    finally:
+        if owned_client is not None:
+            await owned_client.aclose()
+
+
+def fallback_model_chain(primary: str) -> list[str]:
+    """Configured fallback models, in order, deduplicated and without ``primary``.
+
+    ``SMAC_GEMINI_FALLBACK_MODELS`` (comma/newline separated) is the preferred
+    knob; the legacy single-model variable still works, and a sane default is
+    appended so a quota exhaustion on the primary model always has somewhere
+    to rotate.
+    """
+    chain: list[str] = []
+    for env in ("SMAC_GEMINI_FALLBACK_MODELS", FALLBACK_MODEL_ENV):
+        for name in split_api_keys(os.environ.get(env, "")):
+            if name != primary and name not in chain:
+                chain.append(name)
+    if primary != DEFAULT_FALLBACK_MODEL and DEFAULT_FALLBACK_MODEL not in chain:
+        chain.append(DEFAULT_FALLBACK_MODEL)
+    return chain
+
+
+def _ordered_keys(keys: list[str]) -> list[str]:
+    """Usable keys first, parked ones last (still tried as a last resort)."""
+    from nebula.core.gemini_keys import key_on_cooldown
+
+    usable = [key for key in keys if not key_on_cooldown(key)]
+    parked = [key for key in keys if key_on_cooldown(key)]
+    return usable + parked
+
+
+async def _post_gemini(
+    *,
+    url: str,
+    body: dict[str, Any],
+    api_key: str,
+    timeout_s: float,
+    http_client: httpx.AsyncClient | None,
+) -> httpx.Response:
+    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
+    if http_client is None:
+        async with httpx.AsyncClient(timeout=timeout_s) as client:
+            return await client.post(url, headers=headers, json=body)
+    return await http_client.post(url, headers=headers, json=body)
+
+
+async def _https_completion(
+    *,
+    messages: list[dict[str, str]],
+    model: str,
+    api_keys: list[str],
+    response_format: dict[str, Any],
+    reasoning_effort: str,
+    temperature: float,
+    top_p: float,
+    max_completion_tokens: int,
+    timeout_s: float,
+    http_client: httpx.AsyncClient | None,
+    fallback_models: list[str] | None = None,
+) -> dict[str, Any] | None:
+    """Gemini REST call with key rotation and a model fallback chain.
+
+    * One key: the historical 3-attempt budget (3 s / 12 s backoff); 429 then
+      rotates to the next configured model.
+    * Several keys: a 429/401/403 immediately parks the key and the next one is
+      tried; when every key is exhausted for a model, the next model is used
+      (Gemini quotas are per model *and* per key).
+    """
+    fallback_models = list(fallback_models or [])
+    keys = list(api_keys)
+    if len(keys) == 1:
+        return await _single_key_completion(
+            messages=messages,
+            model=model,
+            api_key=keys[0],
+            response_format=response_format,
+            reasoning_effort=reasoning_effort,
+            temperature=temperature,
+            top_p=top_p,
+            max_completion_tokens=max_completion_tokens,
+            timeout_s=timeout_s,
+            http_client=http_client,
+            fallback_models=fallback_models,
+        )
+    return await _multi_key_completion(
         messages=messages,
         model=model,
-        api_key=api_key,
+        keys=keys,
         response_format=response_format,
         reasoning_effort=reasoning_effort,
         temperature=temperature,
@@ -283,10 +402,11 @@ async def gemini_json_completion(
         max_completion_tokens=max_completion_tokens,
         timeout_s=timeout_s,
         http_client=http_client,
+        fallback_models=fallback_models,
     )
 
 
-async def _https_completion(
+async def _single_key_completion(  # noqa: C901 - explicit retry branches
     *,
     messages: list[dict[str, str]],
     model: str,
@@ -298,14 +418,10 @@ async def _https_completion(
     max_completion_tokens: int,
     timeout_s: float,
     http_client: httpx.AsyncClient | None,
+    fallback_models: list[str],
 ) -> dict[str, Any] | None:
-    """Gemini REST call with a shared 3-attempt budget.
-
-    429/5xx wait (3s, 12s) and a non-JSON reply re-asks for a fresh sample.
-    401/403 means the key is invalid/revoked: retrying is pointless (logged).
-    """
+    """Historical single-key path: shared 3-attempt budget, one fallback model."""
     url = f"{GEMINI_BASE_URL}/models/{model}:generateContent"
-    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
     body = _build_request_body(
         messages=messages,
         model=model,
@@ -317,11 +433,9 @@ async def _https_completion(
     )
     for attempt in (1, 2, 3):
         try:
-            if http_client is None:
-                async with httpx.AsyncClient(timeout=timeout_s) as client:
-                    response = await client.post(url, headers=headers, json=body)
-            else:
-                response = await http_client.post(url, headers=headers, json=body)
+            response = await _post_gemini(
+                url=url, body=body, api_key=api_key, timeout_s=timeout_s, http_client=http_client
+            )
             response.raise_for_status()
             payload = response.json()
             text = _text_from_body(payload)
@@ -335,7 +449,10 @@ async def _https_completion(
             data = extract_json_object(text)
         except httpx.HTTPStatusError as e:
             status = e.response.status_code if e.response is not None else None
-            if status in (401, 403):
+            if status == 429:
+                mark_key_exhausted(api_key)
+            elif status in (401, 403):
+                mark_key_invalid(api_key)
                 logging.warning(
                     f"SMAC | Gemini: {status} — API key inválida o revocada, "
                     "regenera GEMINI_API_KEY (no se reintenta)"
@@ -351,6 +468,25 @@ async def _https_completion(
                 logging.warning(f"SMAC | Gemini: {status} — reintento en {_wait:.1f}s (jitter) {detail}")
                 await asyncio.sleep(_wait)
                 continue
+            if status == 429 and fallback_models:
+                next_model = fallback_models[0]
+                logging.warning(
+                    f"SMAC | Gemini: 429 — cuota agotada en '{model}', "
+                    f"rotando al modelo '{next_model}'"
+                )
+                return await _single_key_completion(
+                    messages=messages,
+                    model=next_model,
+                    api_key=api_key,
+                    response_format=response_format,
+                    reasoning_effort=reasoning_effort,
+                    temperature=temperature,
+                    top_p=top_p,
+                    max_completion_tokens=max_completion_tokens,
+                    timeout_s=timeout_s,
+                    http_client=http_client,
+                    fallback_models=fallback_models[1:],
+                )
             detail = ""
             try:
                 detail = ((e.response.json() or {}).get("error") or {}).get("message", "")[:300]
@@ -375,5 +511,108 @@ async def _https_completion(
                     logging.warning("SMAC | Gemini reply was not valid JSON — reintento")
                     continue
                 logging.warning("SMAC | Gemini reply was not valid JSON (possibly truncated)")
+            else:
+                note_key_success(api_key)
             return data
+    return None
+
+
+async def _multi_key_completion(  # noqa: C901 - key/model rotation branches
+    *,
+    messages: list[dict[str, str]],
+    model: str,
+    keys: list[str],
+    response_format: dict[str, Any],
+    reasoning_effort: str,
+    temperature: float,
+    top_p: float,
+    max_completion_tokens: int,
+    timeout_s: float,
+    http_client: httpx.AsyncClient | None,
+    fallback_models: list[str],
+) -> dict[str, Any] | None:
+    """Rotate across every key and, when all are exhausted, across models."""
+    models = [model, *[m for m in fallback_models if m != model]]
+    for current_model in models:
+        url = f"{GEMINI_BASE_URL}/models/{current_model}:generateContent"
+        body = _build_request_body(
+            messages=messages,
+            model=current_model,
+            response_format=response_format,
+            reasoning_effort=reasoning_effort,
+            temperature=temperature,
+            top_p=top_p,
+            max_completion_tokens=max_completion_tokens,
+        )
+        invalid_json = 0
+        for attempt in range(3):
+            saw_transient = False
+            json_retry = False
+            for key in _ordered_keys(keys):
+                try:
+                    response = await _post_gemini(
+                        url=url, body=body, api_key=key, timeout_s=timeout_s, http_client=http_client
+                    )
+                    response.raise_for_status()
+                    payload = response.json()
+                    text = _text_from_body(payload)
+                    if text is None:
+                        finish = ""
+                        candidates = payload.get("candidates") or [] if isinstance(payload, dict) else []
+                        if candidates:
+                            finish = (candidates[0] or {}).get("finishReason") or ""
+                        logging.warning(f"SMAC | Gemini reply had no text (finishReason={finish or 'n/a'})")
+                        return None
+                    data = extract_json_object(text)
+                    if data is None:
+                        invalid_json += 1
+                        if invalid_json >= 3:
+                            logging.warning("SMAC | Gemini reply was not valid JSON (possibly truncated)")
+                            return None
+                        logging.warning("SMAC | Gemini reply was not valid JSON — reintento")
+                        json_retry = True
+                        break
+                    note_key_success(key)
+                    return data
+                except httpx.HTTPStatusError as e:
+                    status = e.response.status_code if e.response is not None else None
+                    if status in (401, 403):
+                        mark_key_invalid(key)
+                        continue
+                    if status == 429:
+                        mark_key_exhausted(key)
+                        continue
+                    if status in _RETRYABLE_STATUSES:
+                        saw_transient = True
+                        continue
+                    detail = ""
+                    try:
+                        detail = ((e.response.json() or {}).get("error") or {}).get("message", "")[:300]
+                    except Exception:
+                        pass
+                    logging.warning(
+                        f"SMAC | Gemini HTTP call failed: {status}: {detail or type(e).__name__}"
+                    )
+                    return None
+                except (httpx.TimeoutException, httpx.TransportError):
+                    saw_transient = True
+                    continue
+                except Exception as e:
+                    logging.warning(f"SMAC | Gemini call failed: {type(e).__name__}: {e}")
+                    return None
+            if json_retry:
+                continue
+            if saw_transient and attempt < 2:
+                _wait = GEMINI_RETRY_DELAYS[attempt] + random.uniform(0, 1.0)
+                logging.warning(
+                    f"SMAC | Gemini: fallo transitorio con todas las claves — reintento en {_wait:.1f}s"
+                )
+                await asyncio.sleep(_wait)
+                continue
+            break
+        if current_model != models[-1]:
+            logging.warning(
+                f"SMAC | Gemini: sin cuota en '{current_model}' con {len(keys)} clave(s); "
+                "rotando al siguiente modelo"
+            )
     return None

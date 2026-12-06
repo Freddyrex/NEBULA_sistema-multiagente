@@ -1,5 +1,5 @@
 // Main Deployment Module
-import ScenarioManager from './scenario.js';
+import ScenarioManager from './scenario.js?v=20261205-agent-fix-1';
 import TopologyManager from './topology.js';
 import AttackManager from './attack.js';
 import MobilityManager from './mobility.js';
@@ -12,7 +12,7 @@ import DpManager from './dp.js';
 import FeatureSqueezingManager from './feature-squeezing.js';
 import AdversarialTrainingManager from './adversarial-training.js';
 import AdaptiveAgentManager from './adaptive-agent.js';
-import DraftLoader from './draft-loader.js';
+import DraftLoader from './draft-loader.js?v=20261205-agent-fix-1';
 
 const DeploymentManager = (function() {
     function initialize() {

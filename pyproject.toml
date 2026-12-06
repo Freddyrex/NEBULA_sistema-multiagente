@@ -18,18 +18,12 @@ dependencies = [
     "docker==7.1.0",
     "matplotlib==3.9.2",
     "networkx==3.3",
-    "nvidia-ml-py==12.560.30",
     "psutil==6.0.0",
     "pycryptodome==3.20.0",
     "python-dotenv==1.0.1",
     "requests==2.32.4",
     "watchdog==5.0.2",
-    "deptry<1.0.0,>=0.20.0",
-    "isort<6.0.0,>=5.13.2",
-    "mypy<2.0.0,>=1.13.0",
-    "pre-commit<5.0.0,>=4.0.1",
     "tensorboard-reducer==0.3.1",
-    "ruff<1.0.0,>=0.7.2",
 ]
 
 classifiers = [
@@ -73,6 +67,13 @@ Documentation = "https://docs.nebula-dfl.com/"
 Repository = "https://github.com/CyberDataLab/nebula"
 
 [dependency-groups]
+dev = [
+    "deptry<1.0.0,>=0.20.0",
+    "isort<6.0.0,>=5.13.2",
+    "mypy<2.0.0,>=1.13.0",
+    "pre-commit<5.0.0,>=4.0.1",
+    "ruff<1.0.0,>=0.7.2",
+]
 docs = [
     "mkdocs<2.0.0,>=1.6.1",
     "mkdocs-autorefs<2.0.0,>=1.2.0",
@@ -116,6 +117,10 @@ controller = [
     "scikit-learn==1.5.1",
 ]
 core = [
+    "nvidia-ml-py==12.560.30",
+    "pandas",
+    "scipy",
+    "pillow",
     "aiohttp==3.10.11",
     "async-timeout==4.0.3",
     "cryptography==44.0.1",
@@ -207,7 +212,7 @@ show_error_codes = true
 [tool.ruff]
 target-version = "py311"
 line-length = 120
-fix = true
+fix = false
 lint.select = [
     "YTT",  # flake8-2020
     "S",    # flake8-bandit
@@ -237,8 +242,13 @@ lint.ignore = [
 preview = true
 
 [tool.setuptools.packages.find]
-include = ["nebula", "app"]
-where = []
+where = ["."]
+include = ["nebula*", "app*"]
+exclude = ["tests*", "app.config*", "app.logs*", "app.deployer*"]
+
+[tool.setuptools.package-data]
+"nebula" = ["frontend/templates/**/*", "frontend/static/**/*", "*.yaml", "*.json", "*.toml"]
+"app" = ["**/*.yaml", "**/*.json", "**/*.html", "**/*.css", "**/*.js"]
 
 [tool.uv]
 override-dependencies = [

@@ -5,6 +5,7 @@ import hmac
 import io
 import ipaddress
 import json
+import collections
 import logging
 import os
 import re
@@ -14,10 +15,11 @@ import sys
 import time
 import zipfile
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import aiohttp
 import requests
+import httpx
 from aiohttp import ClientConnectorError
 from aiohttp.client_exceptions import ClientError
 from dotenv import load_dotenv
@@ -208,6 +210,9 @@ app.add_middleware(
 app.mount("/platform/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
 
+HISTORIC_MAX = 1000
+
+
 class ConnectionManager:
     """
     Manages WebSocket client connections, broadcasts messages to all connected clients, and retains a history of exchanged messages.
@@ -233,7 +238,7 @@ class ConnectionManager:
     """
 
     def __init__(self):
-        self.historic_messages = {}
+        self.historic_messages = collections.deque(maxlen=HISTORIC_MAX)
         self.active_connections: list[WebSocket] = []
 
     async def connect(self, websocket: WebSocket):
@@ -254,7 +259,11 @@ class ConnectionManager:
 
     def add_message(self, message):
         current_timestamp = datetime.datetime.fromtimestamp(time.time()).strftime("%Y-%m-%d %H:%M:%S")
-        self.historic_messages.update({current_timestamp: json.loads(message)})
+        try:
+            parsed = json.loads(message)
+        except (json.JSONDecodeError, TypeError):
+            parsed = message
+        self.historic_messages.append((current_timestamp, parsed))
 
     async def send_personal_message(self, message: str, websocket: WebSocket):
         try:
@@ -282,7 +291,7 @@ class ConnectionManager:
             self.disconnect(websocket)
 
     def get_historic(self):
-        return self.historic_messages
+        return [{"timestamp": ts, "message": msg} for ts, msg in self.historic_messages]
 
 
 manager = ConnectionManager()
@@ -406,6 +415,17 @@ def get_session(request: Request) -> dict:
         dict: The session data dictionary stored in the request.
     """
     return request.session
+
+
+def _safe_login_redirect(next_url: str | None) -> str:
+    """Return a local platform URL for continuing after login."""
+    if not next_url:
+        return "/platform"
+
+    parsed = urlsplit(next_url)
+    if parsed.scheme or parsed.netloc or not (parsed.path == "/platform" or parsed.path.startswith("/platform/")):
+        return "/platform"
+    return parsed.geturl()
 
 
 SCENARIO_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -1080,64 +1100,6 @@ async def list_nodes_by_scenario_name(scenario_name):
     return await controller_get(url)
 
 
-async def update_node_record(
-    uid,
-    idx,
-    ip,
-    port,
-    role,
-    neighbors,
-    latitude,
-    longitude,
-    timestamp,
-    federation,
-    round_number,
-    scenario_name,
-    run_hash,
-    malicious,
-):
-    """
-    Update the record of a node's state on the controller.
-
-    Parameters:
-        uid (str): Unique node identifier.
-        idx (int): Node index within the scenario.
-        ip (str): Node IP address.
-        port (int): Node port number.
-        role (str): Node role in the scenario.
-        neighbors (Any): Neighboring node references.
-        latitude (float): Node's latitude coordinate.
-        longitude (float): Node's longitude coordinate.
-        timestamp (str): ISO-formatted timestamp of the update.
-        federation (str): Federation identifier.
-        round_number (int): Current round number in the scenario.
-        scenario_name (str): Name of the scenario.
-        run_hash (str): Unique hash for this scenario run.
-        malicious (bool): Flag indicating if the node is malicious.
-
-    Raises:
-        HTTPException: If the underlying HTTP POST request fails.
-    """
-    url = f"{controller_base_url()}/nodes/update"
-    data = {
-        "node_uid": uid,
-        "node_idx": idx,
-        "node_ip": ip,
-        "node_port": port,
-        "node_role": role,
-        "node_neighbors": neighbors,
-        "node_latitude": latitude,
-        "node_longitude": longitude,
-        "node_timestamp": timestamp,
-        "node_federation": federation,
-        "node_round": round_number,
-        "node_scenario_name": scenario_name,
-        "node_run_hash": run_hash,
-        "malicious": malicious,
-    }
-    await controller_post(url, data)
-
-
 async def remove_nodes_by_scenario_name(scenario_name):
     """
     Remove all nodes associated with a scenario from the controller records.
@@ -1616,12 +1578,28 @@ async def get_config_for_scenario(scenario_name: str, session: dict = Depends(ge
         return JSONResponse({"status": "error", "message": "Error decoding JSON file"})
 
 
+@app.get("/platform/login", response_class=HTMLResponse)
+async def nebula_login_page(
+    request: Request,
+    session: dict = Depends(get_session),
+):
+    """Render the login page and preserve a safe destination after sign-in."""
+    destination = _safe_login_redirect(request.query_params.get("next"))
+    if "user" in session:
+        return RedirectResponse(url=destination, status_code=status.HTTP_302_FOUND)
+    return templates.TemplateResponse(
+        "login.html",
+        {"request": request, "next_url": destination},
+    )
+
+
 @app.post("/platform/login")
 async def nebula_login(
     request: Request,
     session: dict = Depends(get_session),
     user: str = Form(...),
     password: str = Form(...),
+    next_url: str | None = Form(None, alias="next"),
 ):
     """
     Authenticate a user and initialize session data.
@@ -1645,7 +1623,10 @@ async def nebula_login(
         session["user"] = user_data.get("user")
         session["role"] = user_data.get("role")
         logging.info(f"Login successful for user: {user} with role: {user_data.get('role')}")
-        return JSONResponse({"message": "Login successful"}, status_code=200)
+        return JSONResponse(
+            {"message": "Login successful", "redirect_url": _safe_login_redirect(next_url)},
+            status_code=200,
+        )
     except HTTPException as e:
         if e.status_code == status.HTTP_401_UNAUTHORIZED:
             logging.exception(f"Login failed: Invalid credentials for user {user}")
@@ -2206,11 +2187,25 @@ except Exception as e:
     logging.exception(f"Error creating adaptive watch background_task {e}")
 
 
+def _no_store(response):
+    """Prevent the browser from serving a stale dashboard after a change.
+
+    The scenario list is rendered server-side from the database; without this
+    header a redirect after deleting a scenario (or a status change) can be
+    answered from the browser cache, so the operator sees the old list until a
+    manual reload.
+    """
+    response.headers["Cache-Control"] = "no-store, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+    return response
+
+
 @app.get("/platform/api/dashboard", response_class=JSONResponse)
 @app.get("/platform/dashboard", response_class=HTMLResponse)
 async def nebula_dashboard(request: Request, session: dict = Depends(get_session)):
     """
-    Render or return the dashboard view or API data for the current user.
+    Render the dashboard with the scenarios visible to the current user, or
+    return those scenarios as JSON for the dashboard API.
 
     Parameters:
         request (Request): FastAPI request object.
@@ -2241,7 +2236,7 @@ async def nebula_dashboard(request: Request, session: dict = Depends(get_session
         bool_completed = scenario_running["status"] == "completed"
     if scenarios:
         if request.url.path == "/platform/dashboard":
-            return templates.TemplateResponse(
+            return _no_store(templates.TemplateResponse(
                 "dashboard.html",
                 {
                     "request": request,
@@ -2254,23 +2249,23 @@ async def nebula_dashboard(request: Request, session: dict = Depends(get_session
                     "user_role": session.get("role"),
                     "user_data_store": user_data_store,
                 },
-            )
+            ))
         elif request.url.path == "/platform/api/dashboard":
             scenarios_as_dict = [dict(row) for row in scenarios]
-            return JSONResponse(scenarios_as_dict)
+            return _no_store(JSONResponse(scenarios_as_dict))
         else:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
     else:
         if request.url.path == "/platform/dashboard":
-            return templates.TemplateResponse(
+            return _no_store(templates.TemplateResponse(
                 "dashboard.html",
                 {
                     "request": request,
                     "user_logged_in": session.get("user"),
                 },
-            )
+            ))
         elif request.url.path == "/platform/api/dashboard":
-            return JSONResponse({"scenarios_status": "not found in database"})
+            return _no_store(JSONResponse({"scenarios_status": "not found in database"}))
         else:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
 
@@ -2418,7 +2413,6 @@ async def nebula_update_node(scenario_name: str, request: Request, session: dict
                 "ip": config["network_args"]["ip"],
                 "port": str(config["network_args"]["port"]),
                 "role": config["device_args"]["role"],
-                "malicious": config["device_args"]["malicious"],
                 "neighbors": config["network_args"]["neighbors"],
                 "latitude": config["mobility_args"]["latitude"],
                 "longitude": config["mobility_args"]["longitude"],
@@ -2537,7 +2531,15 @@ async def nebula_stop_scenario(
     """
     if "user" in session:
         user = await get_user_by_scenario_name(scenario_name)
-        user_data = user_data_store[user]
+        user_data = user_data_store.get(user)
+        if user_data is None:
+            for _k, _v in user_data_store.items():
+                if str(_k).lower() == str(user).lower():
+                    user_data = _v
+                    break
+        if user_data is None:
+            user_data = UserData()
+            user_data_store[user] = user_data
 
         if session["role"] == "demo":
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
@@ -2567,7 +2569,7 @@ async def remove_scenario(scenario_name=None, user=None):
         None
     """
 
-    user_data = user_data_store[user]
+    user_data = user_data_store.setdefault(user, UserData())
 
     if settings.advanced_analytics:
         logging.info("Advanced analytics enabled")
@@ -2575,7 +2577,12 @@ async def remove_scenario(scenario_name=None, user=None):
     user_data.nodes_registration.pop(scenario_name, None)
     await remove_nodes_by_scenario_name(scenario_name)
     await remove_scenario_by_name(scenario_name)
-    await remove_note(scenario_name)
+    try:
+        await remove_note(scenario_name)
+    except Exception:
+        # The scenario is already deleted from the database; a leftover note
+        # must not turn a successful deletion into an error.
+        logging.exception(f"Could not remove the note of scenario {scenario_name}; the row is already deleted")
 
 
 @app.get("/platform/dashboard/{scenario_name}/relaunch")
@@ -2597,7 +2604,10 @@ async def nebula_relaunch_scenario(
     Raises:
         HTTPException: 401 Unauthorized if the user is not authenticated or lacks permission.
     """
-    user_data = user_data_store[session["user"]]
+    # This in-memory queue is created by the dashboard. A valid session can
+    # survive a frontend restart while the process-local store is reset, so a
+    # direct index here would turn a valid deployment into a 500 KeyError.
+    user_data = user_data_store.setdefault(session["user"], UserData())
 
     if "user" in session:
         if session["role"] == "demo":
@@ -2677,7 +2687,10 @@ async def nebula_dashboard_statistics(request: Request, scenario_name: str = Non
     if scenario_name is not None:
         statistics_url += f"?smoothing=0&runFilter={scenario_name}"
 
-    return templates.TemplateResponse("statistics.html", {"request": request, "statistics_url": statistics_url})
+    return templates.TemplateResponse(
+        "statistics.html",
+        {"request": request, "statistics_url": statistics_url, "scenario_name": scenario_name or ""},
+    )
 
 
 @app.api_route("/platform/statistics/", methods=["GET", "POST"])
@@ -2698,56 +2711,56 @@ async def statistics_proxy(request: Request, path: str = None, session: dict = D
     Raises:
         HTTPException: 401 Unauthorized if the user is not authenticated.
     """
-    if "user" in session:
-        query_string = urlencode(request.query_params)
+    if "user" not in session:
+        raise HTTPException(status_code=401)
 
-        tb_host = os.environ.get("NEBULA_TENSORBOARD_HOST", "127.0.0.1")
-        url = f"http://{tb_host}:{settings.statistics_port}"
-        tensorboard_url = f"{url}{('/' + path) if path else ''}" + ("?" + query_string if query_string else "")
+    query_string = urlencode(request.query_params)
 
-        headers = {key: value for key, value in request.headers.items() if key.lower() != "host"}
+    tb_host = os.environ.get("NEBULA_TENSORBOARD_HOST", "127.0.0.1")
+    url = f"http://{tb_host}:{settings.statistics_port}"
+    tensorboard_url = f"{url}{('/' + path) if path else ''}" + ("?" + query_string if query_string else "")
 
-        response = requests.request(
+    excluded_request_headers = {"host", "cookie", "authorization", "connection", "content-length", "transfer-encoding"}
+    headers = {key: value for key, value in request.headers.items() if key.lower() not in excluded_request_headers}
+
+    excluded_response_headers = {
+        "content-encoding",
+        "content-length",
+        "transfer-encoding",
+        "connection",
+    }
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        response = await client.request(
             method=request.method,
             url=tensorboard_url,
             headers=headers,
-            data=await request.body(),
+            content=await request.body(),
             cookies=request.cookies,
-            allow_redirects=False,
+            follow_redirects=False,
         )
 
-        excluded_headers = [
-            "content-encoding",
-            "content-length",
-            "transfer-encoding",
-            "connection",
-        ]
+    filtered_headers = [
+        (name, value) for name, value in response.headers.items() if name.lower() not in excluded_response_headers
+    ]
 
-        filtered_headers = [
-            (name, value) for name, value in response.raw.headers.items() if name.lower() not in excluded_headers
-        ]
+    content_type = response.headers.get("content-type", "")
+    if "text/html" in content_type:
+        content = response.text
+        content = content.replace("url(/", "url(/platform/statistics/")
+        content = content.replace('src="/', 'src="/platform/statistics/')
+        content = content.replace('href="/', 'href="/platform/statistics/')
+        return Response(content, response.status_code, dict(filtered_headers))
 
-        if "text/html" in response.headers["Content-Type"]:
-            content = response.text
-            content = content.replace("url(/", "url(/platform/statistics/")
-            content = content.replace('src="/', 'src="/platform/statistics/')
-            content = content.replace('href="/', 'href="/platform/statistics/')
-            response = Response(content, response.status_code, dict(filtered_headers))
-            return response
+    if path and path.endswith(".js"):
+        content = response.text
+        content = content.replace(
+            "experiment/${s}/data/plugin",
+            "nebula/statistics/experiment/${s}/data/plugin",
+        )
+        return Response(content, response.status_code, dict(filtered_headers))
 
-        if path and path.endswith(".js"):
-            content = response.text
-            content = content.replace(
-                "experiment/${s}/data/plugin",
-                "nebula/statistics/experiment/${s}/data/plugin",
-            )
-            response = Response(content, response.status_code, dict(filtered_headers))
-            return response
-
-        return Response(response.content, response.status_code, dict(filtered_headers))
-
-    else:
-        raise HTTPException(status_code=401)
+    return Response(response.content, response.status_code, dict(filtered_headers))
 
 
 @app.get("/experiment/{path:path}")
@@ -2796,7 +2809,11 @@ def _smac_deps():
     # Catálogo de páginas derivado de las rutas reales de esta app: el chat
     # ofrece botones hacia ellas sin mantener una lista fija de destinos.
     from nebula.frontend.pages import build_page_catalog
-    from nebula.frontend.smac_chat import resolve_gemini_key
+    from nebula.frontend.smac_chat import resolve_gemini_keys
+
+    gemini_keys = resolve_gemini_keys(
+        os.environ.get("GEMINI_API_KEY", "") or os.environ.get("GOOGLE_API_KEY", "")
+    )
 
     return SmacDeps(
         config_dir=config_dir,
@@ -2807,9 +2824,7 @@ def _smac_deps():
         controller_base_url=controller_base_url(),
         controller_token=_controller_token(),
         controller_name=os.environ.get("NEBULA_CONTROLLER_NAME", ""),
-        api_key=resolve_gemini_key(
-            os.environ.get("GEMINI_API_KEY", "") or os.environ.get("GOOGLE_API_KEY", "")
-        ),
+        api_key="\n".join(gemini_keys),
         chat_model=os.environ.get("SMAC_CHAT_MODEL", SMAC_CHAT_MODEL),
         chat_effort=os.environ.get("SMAC_CHAT_REASONING_EFFORT", SMAC_REASONING_EFFORT),
         timeout_s=float(os.environ.get("SMAC_TIMEOUT_S", str(SMAC_TIMEOUT_S))),
@@ -2849,7 +2864,7 @@ async def smac_chat_message(request: Request, session: dict = Depends(get_sessio
     """
     Chat with the SMAC operator assistant about a scenario.
 
-    Body (JSON): {"message": str, "scenario": str, "request_id": str?, "node": str?}.
+    Body (JSON): {"message": str, "scenario": str, "page": str?, "request_id": str?, "node": str?}.
     Returns the assistant reply plus any proposed actions awaiting confirmation.
     """
     from nebula.frontend.smac_api import handle_ask
@@ -2868,6 +2883,7 @@ async def smac_chat_message(request: Request, session: dict = Depends(get_sessio
         (body.get("scenario") or "").strip(),
         request_id=body.get("request_id"),
         node=body.get("node"),
+        page=(body.get("page") or "").strip(),
     )
     if status_code == 429:
         raise HTTPException(status_code=429, detail=payload.get("error", "Rate limit exceeded"))
@@ -2963,6 +2979,24 @@ async def smac_panel_state(request: Request, session: dict = Depends(get_session
     if not scenario_name:
         raise HTTPException(status_code=400, detail="Query param 'scenario' is required")
     return get_panel_state(_smac_deps(), scenario_name, session.get("user"))
+
+
+@app.get("/platform/smac/lineage")
+async def smac_lineage(request: Request, session: dict = Depends(get_session)):
+    """
+    Resume lineage (ancestors) of a scenario, oldest first.
+
+    Query param: ``scenario``. The floating chat uses it to inherit the thread
+    only from the scenarios this one was derived from.
+    """
+    from nebula.frontend.smac_api import scenario_ancestors
+
+    if "user" not in session:
+        raise HTTPException(status_code=401)
+    scenario_name = (request.query_params.get("scenario") or "").strip()
+    if not scenario_name:
+        raise HTTPException(status_code=400, detail="Query param 'scenario' is required")
+    return scenario_ancestors(_smac_deps(), scenario_name)
 
 
 @app.get("/platform/api/smac/crew/trace")
@@ -3226,6 +3260,17 @@ async def metrics_scenario_events(
     events = svc.events(scenario_id, node_id=node_id, types=kinds)
     return {"scenario": scenario_id, "count": len(events), "events": events}
 
+
+@app.get("/platform/api/scenarios/{scenario_id}/action-checkpoints")
+async def metrics_scenario_action_checkpoints(
+    scenario_id: str,
+    session: dict = Depends(get_session),
+):
+    """Lifecycle and saved before/after metric checkpoints for agent changes."""
+    await _require_scenario_access(session, scenario_id)
+    actions = _metrics_service().action_checkpoints(scenario_id)
+    return {"scenario": scenario_id, "count": len(actions), "actions": actions}
+
     # METRICS API END
 
 
@@ -3294,6 +3339,47 @@ async def nebula_dashboard_download_logs_metrics(
         raise HTTPException(status_code=401)
 
 
+@app.get("/platform/api/operator-changes/{scenario_name}")
+async def nebula_operator_changes(scenario_name: str, session: dict = Depends(get_session)):
+    """Return operator (SMAC) commands applied to a scenario for highlighting."""
+    if "user" not in session:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Login required")
+    scenario_name = _validate_scenario_name(scenario_name)
+    await _require_scenario_access(session, scenario_name)
+
+    import glob as _glob
+    changes = []
+    base = os.environ.get("NEBULA_CONFIG_DIR")
+    if base:
+        folder = os.path.join(base, scenario_name, "operator_commands")
+        if os.path.isdir(folder):
+            for cmd_path in sorted(_glob.glob(os.path.join(folder, "*.json"))):
+                if ".result." in os.path.basename(cmd_path):
+                    continue
+                try:
+                    with open(cmd_path) as f:
+                        cmd = json.load(f)
+                except Exception:
+                    continue
+                cid = cmd.get("id") or os.path.splitext(os.path.basename(cmd_path))[0]
+                results = []
+                for res_path in _glob.glob(os.path.join(folder, f"{cid}.result.*.json")):
+                    try:
+                        with open(res_path) as f:
+                            results.append(json.load(f))
+                    except Exception:
+                        pass
+                changes.append({
+                    "id": cid,
+                    "action": cmd.get("action"),
+                    "params": cmd.get("params", {}),
+                    "target": cmd.get("target"),
+                    "issued_at": cmd.get("issued_at"),
+                    "results": results,
+                })
+    return JSONResponse({"status": "success", "changes": changes})
+
+
 @app.get("/platform/dashboard/deployment/", response_class=HTMLResponse)
 async def nebula_dashboard_deployment(request: Request, session: dict = Depends(get_session)):
     """
@@ -3310,7 +3396,8 @@ async def nebula_dashboard_deployment(request: Request, session: dict = Depends(
         HTTPException: 403 Forbidden when the role is not allowed to deploy scenarios.
     """
     if "user" not in session:
-        return RedirectResponse(url="/platform/login", status_code=status.HTTP_302_FOUND)
+        login_url = f"/platform/login?{urlencode({'next': request.url.path})}"
+        return RedirectResponse(url=login_url, status_code=status.HTTP_302_FOUND)
     _require_session_role(session, ROLE_ADMIN, ROLE_OPERATOR)
 
     scenario_running = await get_running_scenarios()
@@ -3380,7 +3467,7 @@ async def assign_available_gpu(scenario_data, role):
     return scenario_data
 
 
-async def run_scenario(scenario_data: dict, role: str, user: str) -> None:
+async def run_scenario(scenario_data: dict, role: str, user: str) -> str:
     """
     Deploy a single scenario (physical / docker / process).
 
@@ -3388,6 +3475,9 @@ async def run_scenario(scenario_data: dict, role: str, user: str) -> None:
     • Then reserve GPU/CPU based on availability and role.
     • Call the controller to launch the scenario.
     • Record the necessary info to track node completion.
+
+    Returns:
+        str: The name of the launched scenario.
     """
     user_data = user_data_store[user]
 
@@ -3420,6 +3510,28 @@ async def run_scenario(scenario_data: dict, role: str, user: str) -> None:
         "condition": asyncio.Condition(),
     }
 
+    return scenario_name
+
+
+async def scenario_reached_terminal_status(scenario_name: str) -> bool:
+    """True when the controller no longer lists the scenario as running.
+
+    The controller closes a scenario as soon as the federation reaches its last
+    round, so this tells the orchestrator that the training ended even if the
+    final "done" report never arrived.
+    """
+    if not scenario_name:
+        return False
+    try:
+        scenario = await get_scenario_by_name(scenario_name)
+    except Exception as e:
+        logging.warning(f"Could not read status of scenario {scenario_name}: {e}")
+        return False
+    if not scenario:
+        return False
+    status = str(scenario.get("status") or "").strip().lower()
+    return status in ("completed", "finished")
+
 
 # Deploy the list of scenarios
 async def run_scenarios(role, user):
@@ -3440,9 +3552,16 @@ async def run_scenarios(role, user):
         for scenario_data in user_data.scenarios_list:
             user_data.finish_scenario_event.clear()
             logging.info(f"Running scenario {scenario_data['scenario_title']}")
-            await run_scenario(scenario_data, role, user)
+            scenario_name = await run_scenario(scenario_data, role, user)
             # Waits till the scenario is completed
             while not user_data.finish_scenario_event.is_set() and not user_data.stop_all_scenarios_event.is_set():
+                # The scenario closes itself when the rounds finish. Relying only
+                # on the "done" report would block the queue forever if that
+                # report is lost.
+                if await scenario_reached_terminal_status(scenario_name):
+                    logging.info(f"Scenario {scenario_name} reached its last round; releasing the queue")
+                    user_data.finish_scenario_event.set()
+                    break
                 await asyncio.sleep(_frontend_defaults.FINISH_POLL_S)  # §7
 
             # Wait until theres enough resources to launch the next scenario
@@ -3492,7 +3611,9 @@ async def nebula_dashboard_deployment_run(
         raise HTTPException(status_code=401)
 
     data = await request.json()
-    user_data = user_data_store[session["user"]]
+    # A valid session can survive a frontend restart while this process-local
+    # queue has been reset. Recreate it so a new deployment does not fail 500.
+    user_data = user_data_store.setdefault(session["user"], UserData())
 
     if user_data.scenarios_list_length < 1:
         user_data.scenarios_finished = 0

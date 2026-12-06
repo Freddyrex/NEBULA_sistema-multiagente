@@ -93,25 +93,10 @@
     el.textContent = t("carryOn")(fromSc || t("carryGeneral"));
     return el;
   }
-  /* Sección con mensajes más reciente (la "simulación anterior"), excluyendo
-     la actual: es la fuente del arrastre cuando el operador pasa a un
-     escenario nuevo. */
-  function lastSectionWithMessages(exceptKey) {
-    var d = histLoad();
-    var best = null, bestTs = -1;
-    Object.keys(d).forEach(function (k) {
-      if (k === exceptKey || k === GLOBAL_SECTION) return;
-      var arr = d[k];
-      if (!Array.isArray(arr) || !arr.length) return;
-      var ts = (arr[arr.length - 1] || {}).ts || 0;
-      if (ts >= bestTs) { bestTs = ts; best = k; }
-    });
-    return best;
-  }
-  /* Continúa la conversación: si el escenario nuevo no tiene historial, se
-     arrastra el hilo del escenario anterior (visible + persistido), de modo
-     que el chat no empieza de cero al mover el operador a la simulación
-     siguiente. */
+  /* Continúa la conversación: si el escenario nuevo no tiene historial y
+     deriva de otro (linaje parent → child), se arrastra el hilo de ese
+     escenario ancestro (visible + persistido). Un escenario sin linaje
+     empieza de cero: cada escenario tiene su propia conversación. */
   function carryOver(srcKey, toSc) {
     if (!srcKey) return false;
     var d = histLoad();
@@ -125,31 +110,52 @@
     histSaveAll(d);
     return true;
   }
+  /* ---------- linaje: ancestros de un escenario (parent → child) ---------- */
+  var LINEAGE_URL = API.smacLineage || "/platform/smac/lineage";
+  var LINEAGE_TIMEOUT_MS = CFG.lineageTimeoutMs || 3000;
+  var switchToken = 0;
+  /* Ancestros publicados por el panel SMAC (solo si son del escenario actual). */
+  function ctxAncestors(sc) {
+    var ctx = (window.NebulaAgent && window.NebulaAgent.ctx) || {};
+    if (ctx.scenario_id !== sc) return [];
+    var chain = (ctx.lineage || {}).chain || [];
+    var out = [];
+    chain.forEach(function (l) {
+      if (l && l.parent && out.indexOf(l.parent) < 0) out.push(l.parent);
+    });
+    return out;
+  }
+  /* Ancestros del escenario (del más antiguo al más cercano). Sin conexión
+     con el backend se usa el linaje publicado por el panel; si no hay, []
+     (el escenario abre con su propio hilo). */
+  function fetchAncestors(sc) {
+    var hinted = ctxAncestors(sc);
+    if (!sc) return Promise.resolve([]);
+    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, LINEAGE_TIMEOUT_MS) : null;
+    var opts = { credentials: "same-origin" };
+    if (ctrl) opts.signal = ctrl.signal;
+    return fetch(LINEAGE_URL + "?scenario=" + encodeURIComponent(sc), opts)
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) {
+        var list = data && Array.isArray(data.ancestors) ? data.ancestors : null;
+        return (list && list.length) ? list : hinted;
+      })
+      .catch(function () { return hinted; })
+      .then(function (list) {
+        if (timer) clearTimeout(timer);
+        return list || [];
+      });
+  }
   function switchScenario(sc) {
     sc = (sc || "").trim();
     if (sc === activeScenario) return;
-    var previous = activeScenario;
     activeScenario = sc;
+    var token = ++switchToken;
     log.textContent = "";
+    greeted = false;
+    greetedGeneric = false;
     var h = histGet(sc);
-    if (!h.length && sc) {
-      /* Escenario nuevo: se continúa el hilo del anterior (si lo hay).
-         Solo para escenarios con nombre: la sección general (dashboard) no
-         se rellena con la copia de otra simulación. */
-      var srcKey = null;
-      if (previous && previous !== sc && histGet(previous).length) srcKey = histKey(previous);
-      if (!srcKey) srcKey = lastSectionWithMessages(histKey(sc));
-      if (srcKey && srcKey !== histKey(sc) && carryOver(srcKey, sc)) {
-        h = histGet(sc);
-        log.appendChild(carryDivider(srcKey === GLOBAL_SECTION ? "" : srcKey));
-        h.forEach(function (m) { addMsg(m.role, m.text, { persist: false }); });
-        greeted = true;
-        greetedGeneric = false;
-        renderChips();
-        renderCtx();
-        return;
-      }
-    }
     if (h.length) {
       log.appendChild(sectionDivider(sc));
       h.forEach(function (m) { addMsg(m.role, m.text, { persist: false }); });
@@ -157,17 +163,44 @@
       greetedGeneric = false;
       renderChips();
       renderCtx();
-    } else {
-      /* Sección nueva: se empieza de 0; el saludo fluye al abrir. */
-      greeted = false;
-      greetedGeneric = false;
+      return;
+    }
+    if (!sc) {
+      /* Sección general (dashboard): hilo propio, sin arrastre. */
       if (chat.dataset.open === "true") {
         greeted = true;
         addMsg("agent", greet());
         renderChips();
         renderCtx();
       }
+      return;
     }
+    /* Escenario sin historial: el hilo se continúa solo si este escenario
+       deriva de otro (linaje). Si no hay linaje, empieza de cero. */
+    fetchAncestors(sc).then(function (ancestors) {
+      if (token !== switchToken) return;
+      var srcKey = null;
+      for (var i = ancestors.length - 1; i >= 0; i--) {
+        var k = histKey(ancestors[i]);
+        if (histGet(k).length) { srcKey = k; break; }
+      }
+      if (srcKey && srcKey !== histKey(sc) && carryOver(srcKey, sc)) {
+        var msgs = histGet(sc);
+        log.appendChild(carryDivider(srcKey === GLOBAL_SECTION ? "" : srcKey));
+        msgs.forEach(function (m) { addMsg(m.role, m.text, { persist: false }); });
+        greeted = true;
+        greetedGeneric = false;
+        renderChips();
+        renderCtx();
+        return;
+      }
+      if (chat.dataset.open === "true") {
+        greeted = true;
+        addMsg("agent", greet());
+        renderChips();
+        renderCtx();
+      }
+    });
   }
   function clearActiveSection() {
     histClear(activeScenario);
@@ -298,7 +331,10 @@
     var el = document.getElementById("smac-scenario");
     if (el && el.value.trim()) return el.value.trim();
     var m = location.pathname.match(/\/platform\/dashboard\/([^/]+)/);
-    if (m) return decodeURIComponent(m[1]);
+    if (m) {
+      var name = decodeURIComponent(m[1]);
+      if (["statistics", "deployment", "smac"].indexOf(name.toLowerCase()) < 0) return name;
+    }
     return "";
   }
 
@@ -693,6 +729,15 @@
     return /failed to fetch|networkerror|load failed|network request failed/i.test(m);
   }
 
+  /* Cuenta las peticiones al agente en vuelo. El auto-refresh del dashboard
+     usa este contador para no recargar la pagina (y abortar el fetch) mientras
+     el agente esta respondiendo. */
+  function markChatRequest(active) {
+    var pending = Number(window.NebulaPendingChatRequests || 0);
+    pending = active ? pending + 1 : Math.max(0, pending - 1);
+    window.NebulaPendingChatRequests = pending;
+  }
+
   function send(message, ctxOverride) {
     if (busy || !message) return;
     var ctx = ctxOverride || ((window.NebulaAgent && window.NebulaAgent.ctx) || {});
@@ -702,20 +747,18 @@
       return;
     }
     var scenario = ctx.scenario_id || currentScenario();
+    var page = ctx.page || location.pathname;
     addMsg("user", message);
     hideChips();
-    if (!scenario && !wantsNewScenario(message)) {
-      addMsg("agent", t("needScenario"));
-      return;
-    }
     busy = true;
     setStatus("busy");
+    markChatRequest(true);
     var typing = addTyping();
     fetch(API.smacChat || "/platform/smac/chat/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
-      body: JSON.stringify({ message: message, scenario: scenario, request_id: sessionId() })
+      body: JSON.stringify({ message: message, scenario: scenario, page: page, request_id: sessionId() })
     })
       .then(function (res) {
         if (res.status === 401) throw new Error("auth");
@@ -745,23 +788,7 @@
         else addMsg("agent", err.message);
         setTimeout(function () { setStatus("ready"); }, READY_RESET_MS);
       })
-      .finally(function () { busy = false; setStatus("ready"); });
-  }
-
-  /* Espejo local de backend wants_new_scenario (el backend revalida):
-     sin escenario abierto, solo la creación viaja al servidor. */
-  function wantsNewScenario(text) {
-    var t = (text || "").toLowerCase();
-    var pats = [
-      /nuev[oa]\s+escenario/, /crea(r)?\s+(un\s+|una\s+|el\s+|otro\s+)?escenario/,
-      /creemos\s+(un\s+)?escenario/, /vamos\s+a\s+crear/,
-      /montar\s+(un\s+)?escenario/, /lanzar\s+(un\s+)?escenario/,
-      /empezar\s+un\s+escenario/, /new\s+scenario/,
-      /creat(e|ing)\s+(a\s+)?(new\s+)?scenario/, /let'?s\s+create\s+(a\s+)?(new\s+)?scenario/,
-      /start\s+a\s+new\s+scenario/
-    ];
-    for (var i = 0; i < pats.length; i++) { if (pats[i].test(t)) return true; }
-    return false;
+      .finally(function () { busy = false; markChatRequest(false); setStatus("ready"); });
   }
 
   function submit() {

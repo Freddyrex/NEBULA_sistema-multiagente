@@ -189,6 +189,42 @@ def test_accept_creates_draft_and_keeps_paused():
     smac_chat._pending_actions.clear()
 
 
+def test_batch_architecture_suggestion_normalizes_to_executable_draft():
+    from nebula.frontend.smac_api import _normalize_action_proposal
+
+    action = _normalize_action_proposal(
+        {
+            "kind": "propose_architecture_change",
+            "params": {
+                "change": {"kind": "batch_size", "batch_size": 8},
+                "cost": _cost(),
+            },
+            "description": "Reducir batch_size a 8",
+        },
+        "demo",
+    )
+    assert action["kind"] == "propose_new_simulation"
+    assert action["params"]["parent"] == "demo"
+    assert action["params"]["changes"] == {"kind": "batch", "batch_size": 8}
+
+
+def test_controller_accepts_draft_lineage_metadata_and_batch_size():
+    from nebula.controller.scenarios import Scenario
+
+    scenario = Scenario.from_dict({
+        "scenario_title": "SMAC draft",
+        "batch_size": 8,
+        "parent_scenario": "parent-run",
+        "derived_from": {"scenario": "parent-run", "round": 3},
+        "resume_notice": "Starts from zero",
+        "topology_hint": {"type": "Fully", "n_nodes": 3},
+        "lost_node_attributes": ["malicious"],
+    })
+
+    assert scenario.batch_size == 8
+    assert scenario.scenario_title == "SMAC draft"
+
+
 def test_draft_owner_and_ttl_and_invalid_id():
     with tempfile.TemporaryDirectory() as tmp:
         _write_parent(tmp)
@@ -207,10 +243,17 @@ def test_draft_owner_and_ttl_and_invalid_id():
         assert load_draft(tmp, did, "op")[0] == 404
 
 
-def test_reject_resumes_and_viewer_forbidden():
+def test_reject_resumes_and_viewer_forbidden(monkeypatch):
     from nebula.frontend import smac_chat
 
     smac_chat._pending_actions.clear()
+    operator_actions = []
+
+    def acknowledged_operator_action(config_dir, scenario, node, action, params):
+        operator_actions.append((action, params))
+        return {"ok": True, "nodes_ok": ["0"], "nodes_missing": [], "nodes_failed": []}
+
+    monkeypatch.setattr(smac_chat, "execute_operator_action", acknowledged_operator_action)
     with tempfile.TemporaryDirectory() as tmp:
         _write_parent(tmp)
         deps = _deps(tmp)
@@ -225,14 +268,9 @@ def test_reject_resumes_and_viewer_forbidden():
         assert st == 200
         st2, out = asyncio.run(handle_confirm(deps, _admin(), rec["id"], False))
         assert st2 == 200 and out["ok"] is False
-        # rechazar reanuda
-        cmds = []
-        folder = os.path.join(tmp, "demo", "operator_commands")
-        if os.path.isdir(folder):
-            for name in os.listdir(folder):
-                if name.endswith(".json"):
-                    cmds.append(json.load(open(os.path.join(folder, name))))
-        assert {"paused": False} in [c.get("params") for c in cmds]
+        # Rechazar reanuda solo después de una pausa confirmada.
+        assert ("pause", {"paused": True}) in operator_actions
+        assert ("pause", {"paused": False}) in operator_actions
         # viewer no puede proponer
         st3, _ = handle_propose(deps, {"user": "v", "role": "guest"}, "demo",
                                 "propose_new_simulation",

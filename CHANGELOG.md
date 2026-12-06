@@ -1,6 +1,110 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## Rotación automática de varias API keys y modelos de Gemini
+
+Antes solo se leía **una** clave de Gemini (primera línea del fichero) y, al
+agotarse su cuota, el chat y los agentes quedaban en modo degradado. Ahora la
+plataforma acepta varias claves y rota sola.
+
+- `nebula/core/gemini_keys.py` (nuevo): descubre claves desde `GEMINI_API_KEYS`,
+  `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_APIKEY_FILE`,
+  `GEMINI_API_KEYS_FILE` y los ficheros `gemini_apikey`/`apikey` (una API por
+  línea; se ignoran líneas vacías y comentarios). Mantiene un cooldown
+  compartido por proceso: 429 aparca la clave 300 s
+  (`GEMINI_KEY_COOLDOWN_S`), 401/403 la aparca 1 h
+  (`GEMINI_KEY_INVALID_COOLDOWN_S`) y un 200 la reactiva.
+- `nebula/core/smac_gemini.py`: el `api_key` puede traer varias claves
+  (salto de línea/coma). Con una clave se conserva el presupuesto histórico de
+  3 intentos; con varias, un 429/401/403 rota inmediatamente a la siguiente y,
+  si todas se agotan para un modelo, se pasa al siguiente modelo de
+  `SMAC_GEMINI_FALLBACK_MODELS` (compatible con el antiguo
+  `SMAC_GEMINI_FALLBACK_MODEL`).
+- `nebula/agentic/llm.py`: el backend del crew (`GeminiBackend`) rota claves y
+  modelos igual que el chat y reutiliza un único `httpx.AsyncClient` por
+  llamada (menos handshakes TLS en cada especialista).
+- `nebula/frontend/smac_chat.py`: nuevas `resolve_gemini_keys()` y
+  `resolve_gemini_key()` (esta última devuelve la primera clave **usable**).
+- `nebula/frontend/app.py`: el chat recibe todas las claves configuradas.
+- `app/deployer.py`: lee **todas** las líneas de `gemini_apikey`/`apikey` y las
+  inyecta en el entorno (una por línea), en lugar de quedarse con la primera.
+- Tests: `tests/test_gemini_key_rotation.py` (fichero con una API por línea,
+  entorno multidirección, rotación por 429/401, cambio de modelo y dedupe).
+
+## El agente no puede reetiquetar la arquitectura de un escenario
+
+El chat podía describir un escenario DFL/SDFL como "federado centralizado"
+cuando veía un rol `aggregator`, el algoritmo FedAvg o un grafo en estrella,
+y podía suponer "descentralizado" cuando el dato faltaba.
+
+- `nebula/frontend/smac_chat.py`: `scenario_architecture()` copia la federación,
+  topología, agregación y nº de nodos **tal cual** del registro del escenario
+  (`scenarios.db`, la misma fila que lista el dashboard) y, solo si esa fila no
+  la declara, de `scenario.json`. No hay etiquetas ni valores por defecto: si no
+  hay federación declarada, `architecture_facts.known` es `false`.
+- El contexto del chat y el snapshot del panel incluyen `architecture_facts`;
+  los recortes por tamaño (shrink/minimal) lo conservan.
+- El prompt del chat y el del analista obligan a citar la federación declarada
+  y nombran el mapeo DFL/CFL/SDFL; prohíben inferirla del rol de agregador, del
+  algoritmo, del grafo o de la descripción de la plataforma, y prohíben
+  responder "descentralizada" por defecto.
+- La respuesta determinista (sin LLM) también declara la federación del
+  escenario, para que el dato sea correcto incluso en modo degradado.
+- Tests: `tests/test_chat_architecture_facts.py` (federación desde DB aunque
+  falte `scenario.json`, precedencia DB sobre config, sin valores por defecto,
+  recortes y respuesta determinista).
+
+## El escenario se marca como completado al terminar las rondas
+
+Al terminar las rondas el escenario seguía apareciendo como `running` en el
+panel: el paso a `completed` solo ocurría al abrir la lista de escenarios
+(consulta perezosa), así que la vista en vivo —que consulta
+`/scenarios/running` y `/scenarios/check`— nunca lo veía terminar.
+
+- `nebula/controller/controller.py`: `/nodes/{scenario}/done` marca el escenario
+  como `completed` en cuanto el último nodo reporta el final (no depende de
+  abrir el dashboard).
+- `nebula/controller/database.py`: `update_node_record()` comprueba el avance de
+  rondas en **cada** actualización de nodo, así que el escenario se cierra solo
+  cuando la federación alcanza su última ronda (sin `/done` ni hardcodear
+  escenarios); `get_running_scenario()` refresca el estado antes de responder
+  (red de seguridad), y `scenario_set_status_to_completed()` guarda `end_time`
+  y solo actúa sobre escenarios `running` (no reescribe `end_time`).
+- `nebula/frontend/app.py`: la cola de escenarios (`run_scenarios`) también
+  libera el siguiente entrenamiento cuando el controlador informa que el
+  escenario terminó, en vez de esperar solo al reporte `done` de cada nodo.
+- `nebula/frontend/static/js/smac-chat.js`: el panel deja de refrescar en
+  automático cuando el escenario ya está completado o finalizado.
+- Tests: `tests/test_scenario_completion_status.py` (se completa solo con todas
+  las rondas; no toca escenarios a medias).
+
+## El chat ya no mezcla conversaciones entre escenarios
+
+El chat del agente arrastraba el hilo de la simulación más reciente a
+cualquier escenario sin historial, así que escenarios sin relación entre sí
+veían la misma conversación (y el LLM respondía sobre el escenario anterior).
+Ahora **cada escenario tiene su conversación** y solo un escenario **derivado**
+(linaje parent → child) continúa el hilo de su ancestro.
+
+- `nebula/frontend/conversation.py`: `build_conversation_context()` arrastra
+  `carried` **solo** de los ancestros del linaje; se elimina el fallback a
+  "la simulación más reciente del usuario". Sin linaje: `carried` vacío y
+  `carried_from` a `None`.
+- `nebula/frontend/smac_api.py`: nuevo `scenario_ancestors()` — ancestros
+  (del más antiguo al más cercano) a partir del linaje de reanudación.
+- `nebula/frontend/app.py`: nuevo `GET /platform/smac/lineage?scenario=X`, que
+  devuelve los ancestros del escenario (requiere sesión).
+- `nebula/frontend/static/js/nb-chat-float.js`: `switchScenario()` es asíncrono
+  y con guarda de carreras; consulta el linaje y arrastra el hilo solo desde un
+  ancestro. Si la consulta falla, el escenario abre con su propio hilo (fail
+  safe: nunca se arrastra de uno no relacionado).
+- `nebula/frontend/static/js/smac-chat.js`: el panel publica `lineage` en
+  `NebulaAgent.ctx` (evita la consulta extra en la página SMAC).
+- `nebula/frontend/smac_chat.py`: el prompt delimita `conversation` al escenario
+  actual y avisa de que `carried` pertenece a los ancestros.
+- Tests: `tests/test_chat_conversation_memory.py` (aislamiento por escenario,
+  arrastre solo por linaje) y `tests/test_chat_lineage.py` (helper + endpoint).
+
 ## Botones de navegación en el chat del agente
 
 El agente prometía redirecciones ("Te redirijo al panel...") sin mostrar ningún

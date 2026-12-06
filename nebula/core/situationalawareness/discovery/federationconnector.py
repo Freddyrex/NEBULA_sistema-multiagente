@@ -63,7 +63,7 @@ class FederationConnector(ISADiscovery):
 
         # Data structures
         self.pending_confirmation_from_nodes = set()
-        self.discarded_offers_addr = []
+        self.discarded_offers_addr = set()
         self._background_tasks = []  # Track background tasks
 
         print_msg_box(msg="Starting FederationConnector module...", indent=2, title="FederationConnector module")
@@ -246,7 +246,7 @@ class FederationConnector(ISADiscovery):
             addr_discarded (str): Address of the node whose offer was discarded.
         """
         async with self.discarded_offers_addr_lock:
-            self.discarded_offers_addr.append(addr_discarded)
+            self.discarded_offers_addr.add(addr_discarded)
 
     async def _get_actions(self):
         """
@@ -342,7 +342,7 @@ class FederationConnector(ISADiscovery):
         if not self.accept_candidates_lock.locked():
             await self.candidate_selector.add_candidate((source, n_neighbors, loss))
 
-    async def _stop_not_selected_connections(self, rejected: set = {}):
+    async def _stop_not_selected_connections(self, rejected: set | None = None):
         """
         Asynchronously stop connections that were not selected after a waiting period.
 
@@ -350,6 +350,7 @@ class FederationConnector(ISADiscovery):
             rejected (set): A set of node addresses that were explicitly rejected
                             and should be marked for disconnection.
         """
+        rejected = rejected or set()
         await asyncio.sleep(20)
         for r in rejected:
             await self._add_to_discarded_offers(r)
@@ -357,18 +358,19 @@ class FederationConnector(ISADiscovery):
         try:
             async with self.discarded_offers_addr_lock:
                 if len(self.discarded_offers_addr) > 0:
-                    self.discarded_offers_addr = set(self.discarded_offers_addr).difference_update(
+                    current = set(self.discarded_offers_addr).difference(
                         await self.cm.get_addrs_current_connections(only_direct=True, myself=False)
                     )
+                    self.discarded_offers_addr = current
                     if self._verbose:
                         logging.info(
                             f"Interrupting connections | discarded offers | nodes discarded: {self.discarded_offers_addr}"
                         )
-                    for addr in self.discarded_offers_addr:
+                    for addr in list(self.discarded_offers_addr):
                         if not self._waiting_confirmation_from(addr):
                             await self.cm.disconnect(addr, mutual_disconnection=True)
                             await asyncio.sleep(1)
-                    self.discarded_offers_addr = []
+                    self.discarded_offers_addr = set()
         except asyncio.CancelledError:
             pass
 

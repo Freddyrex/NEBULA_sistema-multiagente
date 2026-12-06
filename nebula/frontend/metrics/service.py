@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import sqlite3
@@ -15,7 +16,7 @@ import time
 
 import pandas as pd
 
-from nebula.config.defaults import METRICS_SCHEMA_VERSION, SERIES_DEFAULT_POINTS, SERIES_HARD_CAP, S_TO_MS
+from nebula.config.defaults import METRICS_SCHEMA_VERSION, SERIES_DEFAULT_POINTS, S_TO_MS
 from nebula.frontend.exec_interpreter import (
     analyze_digest,
     due_verifications,
@@ -45,6 +46,22 @@ AUDIT_MAP: dict[str, tuple[str, str]] = {
 
 SERIES_COLUMNS = ["metric", "scope", "node_id", "round", "value", "ts"]
 EVENTS_COLUMNS = ["ts", "round", "node_id", "type", "source", "detail"]
+
+#: Colores para marcar eventos en la gráfica del dashboard. Los cambios de
+#: agregador y de arquitectura se denotan con colores distintos al resto.
+EVENT_COLORS: dict[str, str] = {
+    "select_aggregator": "#d95f02",
+    "propose_architecture_change": "#7c3aed",
+    "scenario_finished": "#28a745",
+    "action_proposed": "#0d6efd",
+    "action_confirmed": "#17a2b8",
+    "action_rejected": "#dc3545",
+    "action_executed": "#6c757d",
+    "analyze": "#20c997",
+    "answer": "#20c997",
+    "answer_degraded": "#ffc107",
+}
+CHANGE_COLORS = EVENT_COLORS
 
 #: Agregación canónica por ronda para cada métrica (los puntos TB crudos de
 #: ``loss``/red son por batch; la serie canónica es un valor por ronda).
@@ -107,6 +124,12 @@ def _global_series_map(df) -> dict[str, list[tuple[int, float]]]:
 
 
 _DIGEST_CACHE: dict[str, tuple[tuple, dict]] = {}
+
+# Caché de frames crudos por escenario. Leer todos los eventos TensorBoard de
+# todos los nodos es lo caro; ``summary`` + Nx``series`` no deben repetirlo.
+# Clave por mtime: si nada cambió en disco, se reutiliza. Los DataFrames no
+# se mutan aguas abajo (se filtran/copian); las warnings se devuelven en copia.
+_FRAMES_CACHE: dict[str, tuple[float, pd.DataFrame, list[str]]] = {}
 
 FINAL_REPORT_FILE = "NEBULA_final_report.md"
 
@@ -289,6 +312,11 @@ class MetricsService:
                     return path
             except (TypeError, ValueError, OSError):
                 pass
+            # Si el directorio del escenario no es escribible no reintentamos
+            # renderizar + escribir en cada petición (p. ej. logs root-owned).
+            scen_dir = os.path.dirname(path)
+            if os.path.exists(scen_dir) and not os.access(scen_dir, os.W_OK):
+                return None
             audit = read_audit_tail(self.log_dir, scenario, limit=500)
             try:
                 th = load_thresholds()
@@ -332,13 +360,14 @@ class MetricsService:
         check_scenario_id(scenario)
         srows = _query(
             os.path.join(self.databases_dir or "", "scenarios.db"),
-            "SELECT name, status, start_time, end_time, rounds, agg_algorithm,"
+            "SELECT name, title, status, start_time, end_time, rounds, agg_algorithm,"
             " dataset, model, username FROM scenarios WHERE name = ?",
             (scenario,),
         )
         if not srows:
             return None
         s = srows[0]
+        scenario_config = self._scenario_json(scenario)
         nrows = _query(
             os.path.join(self.databases_dir or "", "nodes.db"),
             "SELECT idx, role, neighbors, round, malicious, timestamp, ip, port"
@@ -377,6 +406,7 @@ class MetricsService:
             rounds_total = None
         return {
             "id": scenario,
+            "title": s.get("title"),
             "status": s.get("status"),
             "started_at": _norm_ts(s.get("start_time")),
             "finished_at": _norm_ts(s.get("end_time")),
@@ -387,12 +417,33 @@ class MetricsService:
             "model": s.get("model"),
             "owner": s.get("username"),
             "nodes": nodes,
+            # SMAC drafts are new runs, so their accepted change is present
+            # from local round 0 rather than as an in-run action event.
+            "parent_scenario": scenario_config.get("parent_scenario"),
+            "derived_from": scenario_config.get("derived_from"),
+            "resume_from": scenario_config.get("resume_from"),
         }
 
     # -- series ------------------------------------------------------------
     def _frames(self, scenario: str) -> tuple[pd.DataFrame, list[str]]:
+        # Caché por mtime: ``summary`` + Nx``series`` (+ ``available_metrics``)
+        # comparten una sola lectura de disco por escenario inalterada.
+        try:
+            mtime = self.provider.mtime(scenario)
+        except Exception:
+            mtime = None
+        try:
+            cache_name = self.provider.scenario_dir(scenario) or scenario
+        except Exception:
+            cache_name = scenario
+        if mtime is not None:
+            cached = _FRAMES_CACHE.get(cache_name)
+            if cached and cached[0] == mtime:
+                return cached[1], list(cached[2])
         res = self.provider.load(scenario)
         df = pd.DataFrame(res.rows, columns=SERIES_COLUMNS) if res.rows else pd.DataFrame(columns=SERIES_COLUMNS)
+        if mtime is not None:
+            _FRAMES_CACHE[cache_name] = (mtime, df, list(res.warnings))
         return df, res.warnings
 
     def _stitched_frames(self, scenario: str, df: pd.DataFrame, warnings: list[str]) -> tuple[pd.DataFrame, list[str]]:
@@ -420,12 +471,9 @@ class MetricsService:
                 if parent is None or ckpt is None:
                     break
                 try:
-                    pres = self.provider.load(str(parent))
+                    pdf, _ = self._frames(str(parent))
                 except Exception:
                     break
-                if not pres.rows:
-                    break
-                pdf = pd.DataFrame(pres.rows, columns=SERIES_COLUMNS)
                 if pdf.empty:
                     break
                 pdf = pdf[(pdf["scope"] == "node") & (pdf["round"] <= int(ckpt))].copy()
@@ -524,6 +572,24 @@ class MetricsService:
                     etype, source = mapped
                     payload = e.get("payload") or {}
                     params = payload.get("params") or {}
+                    kind = payload.get("kind")
+                    # Keep the audit state separate from the action kind. The
+                    # impact panel must only attribute a change after a
+                    # successful execution, never from a proposal alone.
+                    if etype == "action_proposed":
+                        event_type = kind or etype
+                    elif etype == "action_executed" and kind in ("select_aggregator", "propose_architecture_change"):
+                        event_type = kind
+                    else:
+                        event_type = etype
+                    applied = (
+                        etype == "action_executed"
+                        and (
+                            payload.get("ok") is True
+                            or (payload.get("partial") and payload.get("nodes_ok"))
+                        )
+                        and kind not in ("propose_new_simulation", "resume_from", "stop_scenario")
+                    )
                     nid = params.get("node", payload.get("node_id", payload.get("node")))
                     try:
                         nid = int(str(nid)) if nid is not None else None
@@ -534,9 +600,16 @@ class MetricsService:
                             "ts": e.get("ts"),
                             "round": payload.get("round"),
                             "node_id": nid,
-                            "type": payload.get("kind", etype) if etype == "action_proposed" else etype,
+                            "type": event_type,
+                            "event": etype,
+                            "action_id": payload.get("id"),
+                            "applied": applied,
+                            "partial": bool(payload.get("partial")),
+                            "outcome_detail": payload.get("detail"),
+                            "kind": kind,
                             "source": source,
                             "detail": payload.get("description", e.get("event")),
+                            "color": EVENT_COLORS.get(event_type),
                         }
                     )
         except OSError:
@@ -550,6 +623,7 @@ class MetricsService:
                     "node_id": None,
                     "type": "scenario_finished",
                     "source": "system",
+                    "color": EVENT_COLORS.get("scenario_finished"),
                     "detail": f"Scenario {scenario} completed",
                 }
             )
@@ -559,6 +633,133 @@ class MetricsService:
             out = [e for e in out if e["type"] in types]
         out.sort(key=lambda e: (e["ts"] or "", e["type"]))
         return out
+
+    def action_checkpoints(self, scenario: str) -> list[dict]:
+        """Return durable proposal-to-outcome records for architecture actions.
+
+        The post checkpoint is frozen at execution round + verification K once
+        those measurements exist. Until then the record stays explicitly pending.
+        """
+        check_scenario_id(scenario)
+        audit_path = os.path.join(self.log_dir or "", scenario, "smac_audit.jsonl")
+        checkpoint_path = os.path.join(self.log_dir or "", scenario, "smac_action_checkpoints.jsonl")
+        records: dict[str, dict] = {}
+        audit: list[dict] = []
+        try:
+            with open(audit_path) as f:
+                for line in f:
+                    try:
+                        row = json.loads(line)
+                    except (ValueError, TypeError):
+                        continue
+                    audit.append(row)
+                    payload = row.get("payload") or {}
+                    aid = payload.get("id")
+                    kind = payload.get("kind") or (records.get(str(aid)) or {}).get("kind")
+                    if not aid or kind not in ("propose_architecture_change", "select_aggregator"):
+                        continue
+                    item = records.setdefault(str(aid), {
+                        "action_id": str(aid), "kind": kind, "params": {}, "status": "proposed",
+                        "proposed_at": None, "accepted_at": None, "executed_round": None,
+                        "before": {}, "after": {}, "detail": "", "description": "",
+                    })
+                    event = row.get("event")
+                    item["kind"] = kind
+                    if event == "action_proposed":
+                        item["params"] = payload.get("params") or {}
+                        item["description"] = payload.get("description") or ""
+                        item["proposed_at"] = row.get("ts")
+                        item["status"] = "proposed"
+                    elif event == "action_confirmed":
+                        item["accepted_at"] = row.get("ts")
+                        item["status"] = "accepted"
+                    elif event == "action_rejected":
+                        item["status"] = "rejected"
+                        item["detail"] = payload.get("reason") or "Sugerencia rechazada"
+                    elif event == "action_executed":
+                        item["executed_round"] = payload.get("round")
+                        raw_before = payload.get("baseline") or {}
+                        before = {}
+                        if isinstance(raw_before, dict):
+                            for metric, value in raw_before.items():
+                                if isinstance(value, dict):
+                                    value = value.get("final", value.get("value"))
+                                try:
+                                    value = float(value)
+                                except (TypeError, ValueError):
+                                    continue
+                                if math.isfinite(value):
+                                    before[str(metric)] = value
+                        item["before"] = before
+                        item["detail"] = payload.get("detail") or ""
+                        item["partial"] = bool(payload.get("partial"))
+                        partial_applied = item["partial"] and bool(payload.get("nodes_ok"))
+                        item["status"] = "partially_applied" if partial_applied else (
+                            "applied" if payload.get("ok") is True else "failed"
+                        )
+        except OSError:
+            pass
+
+        saved: dict[str, dict] = {}
+        try:
+            with open(checkpoint_path) as f:
+                for line in f:
+                    try:
+                        row = json.loads(line)
+                        if row.get("action_id"):
+                            saved[str(row["action_id"])] = row
+                    except (ValueError, TypeError):
+                        continue
+        except OSError:
+            pass
+
+        verification = {}
+        try:
+            thresholds = load_thresholds()
+            df, _warnings = self._frames(scenario)
+            completed = int(df["round"].max()) if not df.empty else None
+            due = due_verifications(audit, completed, thresholds=thresholds)
+            verification = {str(v.get("action_id")): v for v in due if v.get("action_id")}
+        except Exception:
+            pass
+
+        append_rows = []
+        for aid, item in records.items():
+            if aid in saved:
+                item.update(saved[aid])
+                item["status"] = "partially_verified" if item.get("partial") else "verified"
+                continue
+            due = verification.get(aid) or {}
+            item["due_round"] = due.get("due_round")
+            if item["status"] not in ("applied", "partially_applied"):
+                continue
+            item["status"] = ("partial_waiting" if item.get("partial") else "waiting") \
+                if due.get("status") != "ready" else ("partial_awaiting_metrics" if item.get("partial") else "awaiting_metrics")
+            if due.get("status") != "ready" or due.get("due_round") is None:
+                continue
+            try:
+                df, warns = self._frames(scenario)
+                df, _ = self._stitched_frames(scenario, df, warns)
+                post = df[(df["scope"] == "node") & (df["round"] == int(due["due_round"]))]
+                values = post.groupby("metric")["value"].mean().to_dict() if not post.empty else {}
+                if not values:
+                    continue
+                item["after"] = {str(k): float(v) for k, v in values.items()}
+                item["status"] = "partially_verified" if item.get("partial") else "verified"
+                item["checkpoint_round"] = int(due["due_round"])
+                item["saved_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+                append_rows.append(dict(item))
+            except Exception:
+                continue
+        if append_rows:
+            try:
+                os.makedirs(os.path.dirname(checkpoint_path), exist_ok=True)
+                with open(checkpoint_path, "a") as f:
+                    for row in append_rows:
+                        f.write(json.dumps(row) + "\n")
+            except OSError as e:
+                logging.warning("metrics | action checkpoint write failed (%s): %s", scenario, e)
+        return sorted(records.values(), key=lambda row: str(row.get("proposed_at") or ""))
 
     # -- summary (digest con caché) -----------------------------------------
     def summary(self, scenario: str, findings_enabled: bool = False) -> tuple[dict, dict]:
@@ -581,6 +782,9 @@ class MetricsService:
         if cached and cached[0] == cache_key:
             digest = cached[1]
             from_cache = True
+            # El digest cacheado conserva las rondas completadas calculadas a
+            # partir de las series; el meta recién leído las trae a None.
+            meta["rounds_completed"] = (digest.get("scenario") or {}).get("rounds_completed")
         else:
             df, warnings = self._frames(scenario)
             if not df.empty:
@@ -588,7 +792,19 @@ class MetricsService:
             else:
                 meta["rounds_completed"] = None
             events = pd.DataFrame(self.events(scenario), columns=EVENTS_COLUMNS)
-            digest = build_digest(df, events, meta)
+            interpreter_thresholds = {}
+            if findings_enabled:
+                try:
+                    interpreter_thresholds = load_thresholds()
+                except Exception:
+                    interpreter_thresholds = {}
+            digest = build_digest(
+                df,
+                events,
+                meta,
+                byzantine_window_rounds=interpreter_thresholds.get("byzantine_window_rounds", 3),
+                byzantine_min_rounds=interpreter_thresholds.get("byzantine_min_rounds", 2),
+            )
             digest["warnings"] = warnings + digest.get("warnings", [])
             # Sprint 6: resume lineage (parent → child chain for the panel).
             try:
@@ -601,7 +817,7 @@ class MetricsService:
                 try:
                     series_map = _global_series_map(df)
                     digest["findings"] = analyze_digest(
-                        digest, series_map, load_thresholds()
+                        digest, series_map, interpreter_thresholds
                     )
                     # Sprint 5: medias globales por ronda para las políticas de
                     # arquitectura (pendientes, mejora, divergencia).

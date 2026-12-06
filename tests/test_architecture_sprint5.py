@@ -124,6 +124,25 @@ def _fake_engine_bus():
     return ob, bus
 
 
+def test_operator_bus_normalizes_trailing_slash_in_config_dir(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from nebula.core.operatorbus import OperatorBus
+
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    monkeypatch.setenv("NEBULA_CONFIG_DIR", str(config_dir) + os.sep)
+    participant = {
+        "device_args": {"idx": 0},
+        "scenario_args": {"name": "scenario-check"},
+        "tracking_args": {"config_dir": str(config_dir / "scenario-check")},
+    }
+    engine = SimpleNamespace(config=SimpleNamespace(participant=participant))
+
+    bus = OperatorBus(engine)
+
+    assert bus._commands_dir == str(config_dir / "scenario-check" / "operator_commands")
+
+
 def test_adjust_rounds_updates_engine_and_config():
     ob, bus = _fake_engine_bus()
 

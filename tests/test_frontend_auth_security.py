@@ -341,6 +341,29 @@ def test_should_reject_anonymous_clients_when_the_endpoint_requires_a_session(cl
     assert client.get("/experiment/foo").status_code in (401, 403)
 
 
+def test_should_accept_an_internal_controller_callback_with_the_service_token(client, monkeypatch):
+    """El controller actualiza los nodos cuando presenta el token interno compartido."""
+    monkeypatch.setenv("NEBULA_CONTROLLER_TOKEN", "internal-service-token")
+    payload = {
+        "device_args": {"uid": "uid-1", "idx": 0, "role": "server", "malicious": False},
+        "network_args": {"ip": "192.168.50.1", "port": 8080, "neighbors": ""},
+        "mobility_args": {"latitude": 0.0, "longitude": 0.0, "neighbors_distance": 0.0},
+        "scenario_args": {"federation": "DFL", "name": "x"},
+        "federation_args": {"round": 0},
+        "timestamp": "2026-01-01 00:00:00",
+    }
+
+    anonymous = client.post("/platform/dashboard/x/node/update", json=payload)
+    assert anonymous.status_code == 401
+
+    internal = client.post(
+        "/platform/dashboard/x/node/update",
+        json=payload,
+        headers={"X-NEBULA-Token": "internal-service-token"},
+    )
+    assert internal.status_code == 200
+
+
 def test_should_return_400_when_the_scenario_name_traverses_out_of_the_config_dir(
     logged_in, monkeypatch, tmp_path
 ):

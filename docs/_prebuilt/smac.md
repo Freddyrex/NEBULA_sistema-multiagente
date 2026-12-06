@@ -47,13 +47,22 @@ second opinion under a short timeout. The static rule always applies as fallback
 
 1. Create scenarios with Situational Awareness enabled (as usual). New scenarios already
    include the SMAC sections with safe defaults.
-2. Export your key **before starting the platform** (it is never stored in scenario JSON).
-   Alternatively, write it (first line) into a file named `gemini_apikey` (or the legacy
-   `apikey`) at the repository root (`chmod 600 gemini_apikey`; gitignored): the deployer
-   loads it automatically and forwards it into the frontend, controller and node containers.
+2. Export your key(s) **before starting the platform** (they are never stored in scenario
+   JSON). You may provide **several keys**, one per line (or comma separated), in
+   `GEMINI_API_KEY` / `GEMINI_API_KEYS`. When a key exhausts its quota (HTTP 429) or is
+   revoked (401/403), the platform rotates to the next one automatically; if every key is
+   exhausted for the current model it rotates to the models listed in
+   `SMAC_GEMINI_FALLBACK_MODELS`.
+
+   Alternatively, write **one API key per line** into a file named `gemini_apikey` (or the
+   legacy `apikey`) at the repository root (`chmod 600 gemini_apikey`; gitignored): the
+   deployer loads every line and forwards them into the frontend, controller and node
+   containers. Blank lines and lines starting with `#` are ignored.
 
 ```bash
-export GEMINI_API_KEY="AQ...."
+export GEMINI_API_KEY="AQ.key1
+AQ.key2"
+# o: printf 'AQ.key1\nAQ.key2\n' > gemini_apikey
 python app/main.py
 ```
 

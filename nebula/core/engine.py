@@ -27,7 +27,6 @@ from nebula.core.nebulaevents import (
 from nebula.core.network.communications import CommunicationsManager
 from nebula.core.network.networkmonitor import NetworkMonitor
 from nebula.core.noderole import Role, RoleBehavior, change_role_behavior, factory_role_behavior
-from nebula.core.role import Role
 from nebula.core.situationalawareness.situationalawareness import SituationalAwareness
 from nebula.core.utils.locker import Locker
 

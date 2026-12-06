@@ -68,8 +68,6 @@ class FastReboot(TrainingPolicy):
             )
             self._weight_modifier[addr] = (wm, 1)
             await self._set_learning_rate(self._upgrade_lr)
-            current_lr = await self._get_current_learning_rate()
-            #TODO modify learning rate suggestion await self.nm.update_learning_rate(current_lr)
         await self._weight_modifier_lock.release_async()
 
     async def _remove_weight_modifier(self, addr):
@@ -120,7 +118,6 @@ class FastReboot(TrainingPolicy):
             logging.info("🔄  Finishing | FastReboot is completed")
             self._fr_in_progress = False
             await self._set_learning_rate(self._default_lr)
-            #TODO modify learning rate suggestion await self.nm.update_learning_rate(self._default_lr)
         await self._weight_modifier_lock.release_async()
 
     async def _get_weight_modifier(self, addr):

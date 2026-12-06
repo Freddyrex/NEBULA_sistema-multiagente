@@ -71,6 +71,8 @@ _FALLBACK_THRESHOLDS: dict[str, Any] = {
     "temp_est_high": 85.0,
     "straggler_ratio": 1.5,
     "byzantine_metrics": ["accuracy", "f1_macro"],
+    "byzantine_window_rounds": 3,
+    "byzantine_min_rounds": 2,
     "overprovision_extra_rounds": 3,
 }
 
@@ -640,11 +642,9 @@ def suggest_from_findings(
                 if last_rejected != byz_target:
                     _push({"kind": "aggregator", "algorithm": byz_target},
                           "byzantine_suspected", f"Cambiar agregador → {byz_target} (robusto)", f)
-                else:
-                    # Delegate to the existing policy when the alternate target
-                    # is the one already rejected.
-                    _push({"kind": "aggregator", "algorithm": "Krum"},
-                          "byzantine_suspected", "Cambiar agregador → Krum (robusto)", f)
+                # If the robust target was rejected, do not silently switch to
+                # Krum: its Byzantine bound and update assumptions need a
+                # separate validation for this federation.
             elif ftype == "straggler":
                 # Topology straggler (too few neighbours / star bottleneck) →
                 # re-topologize; otherwise a delay-tolerant aggregator.
@@ -739,7 +739,12 @@ def due_verifications(
             payload = rec.get("payload") or {}
             if payload.get("kind") not in _VERIFIED_KINDS:
                 continue
-            if payload.get("ok") is not True:
+            # A broadcast can mutate some participants and time out on others.
+            # Keep the intervention in the verification queue when at least
+            # one node confirmed the change; a fully failed command has no
+            # post-change state to compare.
+            partial_applied = bool(payload.get("partial") and payload.get("nodes_ok"))
+            if payload.get("ok") is not True and not partial_applied:
                 continue
             try:
                 eround = None if payload.get("round") is None else int(payload["round"])
@@ -828,7 +833,8 @@ def suggest_aggregator(
 ) -> tuple[dict | None, dict[str, Any]]:
     """Deterministic aggregator policy (Sprint 3).
 
-    Priority: byzantine → Krum, stragglers → TrimmedMean, clean → FedAvg.
+    Priority: persistent Byzantine suspicion → Median, stragglers →
+    TrimmedMean, clean → FedAvg. Every change still needs operator approval.
     Returns ``(suggestion|None, cooldown)``. ``suggestion`` is a ready-to-
     propose ``select_aggregator`` action (``params`` carry ``trigger`` +
     ``previous`` so the audit keeps metric/algorithm trail); it always
@@ -847,11 +853,11 @@ def suggest_aggregator(
     cd = cooldown_state(audit_records, rounds_completed, th)
     try:
         policy = th.get("aggregator_policy") or {}
-        byz_target = str(policy.get("byzantine_target", "Krum"))
+        byz_target = str(policy.get("byzantine_target", "Median"))
         strag_target = str(policy.get("straggler_target", "TrimmedMean"))
         clean_target = str(policy.get("clean_target", "FedAvg"))
     except Exception:
-        byz_target, strag_target, clean_target = "Krum", "TrimmedMean", "FedAvg"
+        byz_target, strag_target, clean_target = "Median", "TrimmedMean", "FedAvg"
     for t in (byz_target, strag_target, clean_target):
         if t not in SUPPORTED_AGGREGATORS:
             return None, cd
@@ -1164,7 +1170,9 @@ def analyze_digest(
             "summary": f"straggler nodes {nodes}: round time >= {s_ratio}x median",
         })
 
-    # 8. Byzantine suspicion (last-round outliers proxy). Point rule.
+    # 8. Byzantine suspicion requires repeated per-node outliers. A single
+    # unusual round can reflect non-IID data or noise, so it is not enough to
+    # recommend an intervention.
     try:
         byz_metrics = th.get("byzantine_metrics", ["accuracy", "f1_macro"]) or []
     except Exception:
@@ -1173,22 +1181,52 @@ def analyze_digest(
         b_entry = _metric(digest, bname)
         if not b_entry:
             continue
-        outs = b_entry.get("outliers") or []
+        outs = b_entry.get("persistent_outliers")
+        # Backward compatibility with digests created before persistence data
+        # was added. Current MetricsService digests always carry this key.
+        if outs is None:
+            outs = b_entry.get("outliers") or []
         if not outs:
             continue
-        nodes = sorted({int(o["node_id"]) for o in outs if isinstance(o, dict) and o.get("node_id") is not None})
+        nodes = sorted({
+            int(o["node_id"])
+            for o in outs
+            if isinstance(o, dict) and o.get("node_id") is not None
+        })
+        try:
+            min_repeats = max(2, int(th.get("byzantine_min_rounds", 2)))
+        except (TypeError, ValueError):
+            min_repeats = 2
+        evidence = []
+        for outlier in outs:
+            if not isinstance(outlier, dict):
+                continue
+            node_id = outlier.get("node_id")
+            rounds = outlier.get("rounds")
+            if isinstance(rounds, list):
+                for point in rounds:
+                    if isinstance(point, dict):
+                        evidence.append(_ev(
+                            bname, point.get("round"), point.get("value"), node_id=node_id,
+                            detail=f"desviación repetida vs mediana: {point.get('gap_vs_median')}",
+                        ))
+            else:
+                evidence.append(_ev(
+                    bname, last_rnd, outlier.get("value"), node_id=node_id,
+                    detail=f"outlier vs mediana: {outlier.get('gap_vs_median')}",
+                ))
         findings.append({
             "id": f"byzantine_suspected--{bname}",
             "type": "byzantine_suspected",
             "severity": "warning",
             "metric": bname,
             "nodes": nodes,
-            "evidence": [
-                _ev(bname, last_rnd, o.get("value"), node_id=o.get("node_id"),
-                    detail=f"last-round outlier, gap vs median {o.get('gap_vs_median')}")
-                for o in outs if isinstance(o, dict)
-            ],
-            "summary": f"byzantine suspected on {bname}: outlier nodes {nodes} in last round",
+            "evidence": evidence[:24],
+            "summary": (
+                f"byzantine behavior suspected on {bname}: nodes {nodes} deviated from "
+                f"the peer median in at least {min_repeats} recent rounds; this is a "
+                "statistical suspicion, not ground-truth identification"
+            ),
         })
 
     # 9. Over-provisioned rounds (history rule).

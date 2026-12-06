@@ -490,13 +490,20 @@ class Deployer:
                 if not os.path.isfile(apikey_path):
                     continue
                 with open(apikey_path) as f:
-                    key = f.readline().strip()
+                    # One API key per line: keep every non-empty, non-comment
+                    # line so the platform can rotate when a quota runs out.
+                    keys = [
+                        line.strip()
+                        for line in f.read().splitlines()
+                        if line.strip() and not line.strip().startswith("#")
+                    ]
+                key = "\n".join(keys)
                 if key:
                     source = name
                     break
             if key:
                 os.environ["GEMINI_API_KEY"] = key
-                logging.info(f"SMAC | Gemini API key loaded from '{source}' file")
+                logging.info(f"SMAC | {key.count(chr(10)) + 1} Gemini API key(s) loaded from '{source}' file")
             elif os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"):
                 logging.info("SMAC | Gemini API key taken from environment")
             else:
@@ -549,6 +556,33 @@ class Deployer:
         logging.info("Credenciales de admin de desarrollo generadas")
         return user, password
 
+    def _resolve_controller_token(self) -> str:
+        """Return the internal token shared by the frontend and the controller.
+
+        The token enables service-to-service authentication on both directions
+        (frontend -> controller and controller -> frontend callbacks). It is
+        read from the environment or the application ``.env`` file; if it is
+        missing, a random token is generated and persisted so every container
+        launched by this deployer shares the same value.
+
+        Returns:
+            str: The resolved service token.
+        """
+        token = os.environ.get("NEBULA_CONTROLLER_TOKEN", "").strip()
+        if not token:
+            token = EnvUtils.read_env_file(self.env_path).get("NEBULA_CONTROLLER_TOKEN", "").strip()
+        if not token:
+            token = secrets.token_hex(32)
+            if EnvUtils.persist_values(self.env_path, {"NEBULA_CONTROLLER_TOKEN": token}):
+                logging.info("Token interno frontend/controller generado y guardado en el .env")
+            else:
+                logging.warning(
+                    "No se pudo guardar NEBULA_CONTROLLER_TOKEN en el .env; "
+                    "se usará solo para los contenedores de este arranque"
+                )
+        os.environ["NEBULA_CONTROLLER_TOKEN"] = token
+        return token
+
     @staticmethod
     def _persist_credentials(env_path: str, user: str, password: str, extra: dict | None = None) -> None:
         """Guarda usuario/password en el fichero ``.env`` sin duplicar claves.
@@ -565,7 +599,13 @@ class Deployer:
         EnvUtils.persist_credentials(env_path, user, password, extra=extra)
 
     @staticmethod
-    def _wait_for_http(url: str, name: str, timeout: int = 180, interval: int = 2) -> bool:
+    def _wait_for_http(
+        url: str,
+        name: str,
+        timeout: int = 180,
+        interval: int = 2,
+        headers: dict[str, str] | None = None,
+    ) -> bool:
         """Espera a que un endpoint HTTP responda.
 
         Se usa tras crear los contenedores para no anunciar como "running"
@@ -573,9 +613,10 @@ class Deployer:
 
         Args:
             url (str): URL a sondear.
-            name (str): Nombre legible del servicio (para los logs).
+            name (str): Nombre legible del servicio para los logs.
             timeout (int): Segundos máximos de espera.
             interval (int): Segundos entre intentos.
+            headers (dict[str, str] | None): Cabeceras HTTP adicionales.
 
         Returns:
             bool: True si el endpoint respondió dentro del timeout.
@@ -585,7 +626,8 @@ class Deployer:
         while time.time() < deadline:
             attempt += 1
             try:
-                with urllib.request.urlopen(url, timeout=5) as response:  # noqa: S310
+                request = urllib.request.Request(url, headers=headers or {})  # noqa: S310
+                with urllib.request.urlopen(request, timeout=5) as response:  # noqa: S310
                     if response.status < 500:
                         logging.info(f"{name} responde en {url} ({response.status})")
                         return True
@@ -775,7 +817,10 @@ class Deployer:
         self.run_controller()
         logging.info(f"NEBULA Databases created in {self.databases_dir}")
         controller_ready = self._wait_for_http(
-            f"http://127.0.0.1:{self.controller_port}/resources", "NEBULA Controller", timeout=180
+            f"http://127.0.0.1:{self.controller_port}/resources",
+            "NEBULA Controller",
+            timeout=180,
+            headers={"Authorization": f"Bearer {self._resolve_controller_token()}"},
         )
         if controller_ready:
             logging.info("NEBULA Controller is running")
@@ -902,6 +947,7 @@ class Deployer:
             "NEBULA_DEFAULT_PASSWORD": self.admin_password,
             "NEBULA_CONTROLLER_PORT": self.controller_port,
             "NEBULA_CONTROLLER_HOST": self.controller_host,
+            "NEBULA_CONTROLLER_TOKEN": self._resolve_controller_token(),
             # TensorBoard corre dentro del contenedor frontend: el entrypoint lo
             # levanta en TENSORBOARD_PORT y el proxy interno del frontend debe
             # apuntar al mismo puerto; en el host se publica como statistics_port.
@@ -998,6 +1044,7 @@ class Deployer:
             "NEBULA_CONTROLLER_PORT": self.controller_port,
             "NEBULA_CONTROLLER_HOST": self.controller_host,
             "NEBULA_FRONTEND_PORT": self.frontend_port,
+            "NEBULA_CONTROLLER_TOKEN": self._resolve_controller_token(),
             "NEBULA_TZ": _defaults.TZ,
             # Credenciales de admin: el controller crea/usa el usuario inicial
             # con estos valores (ver nebula.controller.api.security.bootstrap).

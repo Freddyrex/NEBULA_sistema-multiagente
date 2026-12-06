@@ -272,6 +272,6 @@ def test_prompts_and_fallback_cover_verifications_and_docs():
                                               "calibration": "ganancia 0.05 dentro de la banda"}]}}
     reply = deterministic_reply(state, "")["reply"]
     assert "dentro de la banda" in reply and "round 8" in reply
-    with open("SMAC_comunicacion_y_nueva_API.md") as f:
+    with open("docs/agentic-architecture.md") as f:
         doc = f.read()
-    assert "PARTE 3" in doc and "propose_architecture_change" in doc
+    assert "Guardrails" in doc and "propose_architecture_change" in doc

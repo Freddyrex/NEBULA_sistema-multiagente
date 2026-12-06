@@ -71,7 +71,7 @@ const SaManager = (function() {
 
     function setSaConfig(config) {
         document.getElementById("situationalAwarenessSwitch").checked = config.with_sa;
-        document.getElementById("StrictTopologySwitch").checked = config.strict_topology;
+        document.getElementById("strictTopologySwitch").checked = config.strict_topology;
         document.getElementById("candidate-selector-select").value = config.sad_candidate_selector;
         document.getElementById("model-handler-select").value = config.sad_model_handler;
         document.getElementById("arbitration-policy-select").value = config.sar_arbitration_policy;
@@ -81,7 +81,7 @@ const SaManager = (function() {
     }
 
     function resetSaConfig() {
-        document.getElementById("situationalAwarenessSwitch").checked = false;
+        document.getElementById("situationalAwarenessSwitch").checked = true;
         document.getElementById("strictTopologySwitch").checked = false;
         document.getElementById("candidate-selector-select").value = "Distance";
         document.getElementById("model-handler-select").value = "std";

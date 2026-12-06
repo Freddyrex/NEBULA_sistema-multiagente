@@ -85,6 +85,8 @@ services:
         value: "True"
       - key: SECRET_KEY
         generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
       - key: NEBULA_FRONTEND_LOG
         value: app/logs/frontend.log
       - key: NEBULA_CONTROLLER_SCHEME

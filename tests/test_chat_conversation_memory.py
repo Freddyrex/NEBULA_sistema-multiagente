@@ -4,13 +4,16 @@ Criterios:
 - Cada intercambio (pregunta + respuesta) queda persistido por usuario.
 - Al abrir una simulación nueva, el snapshot del LLM lleva el hilo anterior
   (`conversation.messages` + `conversation.carried`).
-- El arrastre usa el linaje (ancestros) cuando existe y, si no, la simulación
-  más reciente del usuario (escenario creado a mano).
+- El arrastre usa **solo el linaje** (ancestros): una simulación derivada
+  continúa la conversación de su padre; una simulación sin linaje tiene su
+  propia conversación (no hereda el hilo de ninguna otra).
 - El hilo de un usuario no se mezcla con el de otro.
 - El snapshot encogido (anti-413) mantiene el hilo recortado.
 """
 import copy
+import json
 import os
+import sqlite3
 import tempfile
 
 from nebula.frontend.conversation import (
@@ -23,6 +26,33 @@ from nebula.frontend.smac_chat import shrink_snapshot_for_llm
 
 def _ask(log_dir, user, scenario, question, answer, actions=None):
     assert append_exchange(log_dir, user, scenario, question, answer, actions)
+
+
+def _seed_scenarios_db(tmp, names):
+    """Minimal ``scenarios.db`` so the metrics digest (and the lineage) resolve."""
+    db = os.path.join(tmp, "scenarios.db")
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "CREATE TABLE scenarios ("
+            "name TEXT, username TEXT, title TEXT, status TEXT, start_time TEXT, "
+            "end_time TEXT, model TEXT, dataset TEXT, rounds INTEGER, "
+            "agg_algorithm TEXT, n_nodes INTEGER)"
+        )
+        conn.executemany(
+            "INSERT INTO scenarios VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (name, "admin", name, "running", "01/01/2026 10:00:00", "", "cnn", "mnist", 10, "FedAvg", 2)
+                for name in names
+            ],
+        )
+        conn.commit()
+
+
+def _write_scenario_json(tmp, scenario, payload):
+    folder = os.path.join(tmp, scenario)
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "scenario.json"), "w") as f:
+        json.dump(payload, f)
 
 
 def test_exchange_is_persisted_per_user():
@@ -43,29 +73,29 @@ def test_persisted_file_lives_in_conversations_dir():
         assert os.path.isfile(os.path.join(tmp, "_conversations", "admin.json"))
 
 
-def test_new_scenario_carries_previous_thread():
+def test_unrelated_scenario_does_not_carry_previous_thread():
+    """Sin linaje, cada escenario tiene su propia conversación."""
     with tempfile.TemporaryDirectory() as tmp:
         _ask(tmp, "admin", "alpha", "propón 20 rondas", "uso 20 rondas")
         _ask(tmp, "admin", "alpha", "¿y el agregador?", "Krum")
-        # Simulación nueva (creada a mano: no hay linaje).
+        # Simulación nueva sin linaje: no hereda el hilo de alpha.
         ctx = build_conversation_context(tmp, "admin", "beta")
-        assert ctx["messages"] == []          # aún no se habló en beta
-        assert ctx["carried_from"] == "alpha"
-        assert [m["text"] for m in ctx["carried"]] == [
-            "propón 20 rondas", "uso 20 rondas", "¿y el agregador?", "Krum",
-        ]
-        # Al hablar en beta, el hilo nuevo se acumula sobre el arrastrado.
+        assert ctx["messages"] == []
+        assert ctx["carried"] == []
+        assert ctx["carried_from"] is None
+        assert ctx["thread"] == []
+        # Al hablar en beta, el hilo nuevo es solo el suyo.
         _ask(tmp, "admin", "beta", "aplicado, ¿y ahora?", "sí")
         ctx2 = build_conversation_context(tmp, "admin", "beta")
-        assert [m["text"] for m in ctx2["messages"]] == [
-            "aplicado, ¿y ahora?", "sí",
-        ]
-        # El hilo ordenado es la conversación completa (lo anterior primero).
-        assert [m["text"] for m in ctx2["thread"]] == [
+        assert [m["text"] for m in ctx2["messages"]] == ["aplicado, ¿y ahora?", "sí"]
+        assert ctx2["carried"] == []
+        assert ctx2["carried_from"] is None
+        assert [m["text"] for m in ctx2["thread"]] == ["aplicado, ¿y ahora?", "sí"]
+        # Alpha no secontamination con beta.
+        ctx3 = build_conversation_context(tmp, "admin", "alpha")
+        assert [m["text"] for m in ctx3["messages"]] == [
             "propón 20 rondas", "uso 20 rondas", "¿y el agregador?", "Krum",
-            "aplicado, ¿y ahora?", "sí",
         ]
-        assert ctx2["carried_from"] == "alpha"
 
 
 def test_lineage_ancestors_drive_the_carry_over():
@@ -77,14 +107,34 @@ def test_lineage_ancestors_drive_the_carry_over():
         # El linaje manda: lo arrastrado es el ancestro, no el más reciente.
         assert ctx["carried_from"] == "alpha"
         assert [m["text"] for m in ctx["carried"]] == ["resumen de alpha", "ok alpha"]
+        assert [m["text"] for m in ctx["messages"]] == ["resumen de beta", "ok beta"]
+        # El hilo ordena primero lo arrastrado y luego lo del escenario actual.
+        assert [m["text"] for m in ctx["thread"]] == [
+            "resumen de alpha", "ok alpha", "resumen de beta", "ok beta",
+        ]
 
 
-def test_general_thread_is_used_when_there_is_no_scenario():
+def test_lineage_ignores_scenarios_outside_the_ancestry():
+    """Un escenario hermano (mismo padre, otro hijo) no se arrastra."""
+    with tempfile.TemporaryDirectory() as tmp:
+        _ask(tmp, "admin", "alpha", "resumen de alpha", "ok alpha")
+        _ask(tmp, "admin", "gamma", "resumen de gamma", "ok gamma")
+        chain = [{"scenario": "beta", "parent": "alpha", "checkpoint_round": 4}]
+        ctx = build_conversation_context(tmp, "admin", "beta", chain=chain)
+        assert [m["text"] for m in ctx["carried"]] == ["resumen de alpha", "ok alpha"]
+        assert ctx["messages"] == []
+
+
+def test_general_thread_belongs_to_the_general_section():
     with tempfile.TemporaryDirectory() as tmp:
         _ask(tmp, "admin", "", "crea un escenario nuevo", "listo")
-        ctx = build_conversation_context(tmp, "admin", "gamma")
-        assert ctx["carried_from"] == ""     # hilo general (sin escenario)
-        assert [m["text"] for m in ctx["carried"]] == ["crea un escenario nuevo", "listo"]
+        # El hilo general es el de la sección sin escenario…
+        ctx = build_conversation_context(tmp, "admin", "")
+        assert [m["text"] for m in ctx["messages"]] == ["crea un escenario nuevo", "listo"]
+        # …y no se arrastra a un escenario sin linaje.
+        ctx2 = build_conversation_context(tmp, "admin", "gamma")
+        assert ctx2["carried"] == []
+        assert ctx2["carried_from"] is None
 
 
 def test_conversation_is_capped_and_shrunk():
@@ -111,10 +161,10 @@ def test_missing_log_dir_is_safe():
 
 
 def test_handle_ask_persists_and_carries_the_thread():
-    """El intercambio se guarda y el siguiente escenario lo recibe."""
+    """El intercambio se guarda; el hijo (por linaje) lo recibe como arrastrado."""
     import asyncio
 
-    from nebula.frontend import smac_api
+    from nebula.frontend import smac_api, smac_chat
     from nebula.frontend.smac_api import SmacDeps, handle_ask
 
     seen: list[dict] = []
@@ -127,37 +177,47 @@ def test_handle_ask_persists_and_carries_the_thread():
 
     real = smac_api.ask_gemini
     smac_api.ask_gemini = fake_ask
+    smac_chat._RATE_BUCKETS.clear()
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            os.makedirs(os.path.join(tmp, "alpha"))
+            _seed_scenarios_db(tmp, ["alpha_ln", "beta_ln", "gamma_ln"])
+            # beta_ln deriva de alpha_ln; gamma_ln no tiene linaje.
+            _write_scenario_json(tmp, "beta_ln", {"parent_scenario": "alpha_ln"})
             deps = SmacDeps(
-                config_dir=tmp, log_dir=tmp, databases_dir=None,
+                config_dir=tmp, log_dir=tmp, databases_dir=tmp,
                 controller_host="h", controller_port=1, controller_name="c", api_key="",
             )
             session = {"user": "admin", "role": "admin"}
-            status, out = asyncio.run(handle_ask(deps, session, "¿cuántas rondas?", "alpha"))
+            status, out = asyncio.run(handle_ask(deps, session, "¿cuántas rondas?", "alpha_ln"))
             assert status == 200 and out["reply"]
             # El hilo quedó persistido…
             entries = load_conversation(tmp, "admin")
             assert [e["text"] for e in entries] == ["¿cuántas rondas?", "Propongo 20 rondas."]
 
-            # …y la simulación siguiente lo recibe como contexto arrastrado.
-            os.makedirs(os.path.join(tmp, "beta"))
-            status2, _ = asyncio.run(handle_ask(deps, session, "aplicado", "beta"))
+            # …y la simulación derivada (linaje) lo recibe como contexto arrastrado.
+            status2, _ = asyncio.run(handle_ask(deps, session, "aplicado", "beta_ln"))
             assert status2 == 200
             conv = seen[-1]
-            assert conv["carried_from"] == "alpha"
+            assert conv["carried_from"] == "alpha_ln"
             assert [m["text"] for m in conv["carried"]] == [
                 "¿cuántas rondas?", "Propongo 20 rondas.",
             ]
             # El mensaje en curso va aparte (no forma parte del contexto).
             assert conv["messages"] == []
 
-            # Segunda pregunta en beta: ya se ve el hilo de beta.
-            status3, _ = asyncio.run(handle_ask(deps, session, "¿y ahora?", "beta"))
+            # Un escenario sin linaje no recibe el hilo de otro.
+            status3, _ = asyncio.run(handle_ask(deps, session, "hola", "gamma_ln"))
             assert status3 == 200
+            conv2 = seen[-1]
+            assert conv2["carried"] == []
+            assert conv2["carried_from"] is None
+
+            # Segunda pregunta en beta_ln: ya se ve el hilo de beta_ln.
+            status4, _ = asyncio.run(handle_ask(deps, session, "¿y ahora?", "beta_ln"))
+            assert status4 == 200
             assert [m["text"] for m in seen[-1]["messages"]] == [
                 "aplicado", "Propongo 20 rondas.",
             ]
     finally:
         smac_api.ask_gemini = real
+        smac_chat._RATE_BUCKETS.clear()

@@ -11,7 +11,7 @@ echo "path $(pwd)"
 NEBULA_SOCK=nebula.sock
 
 echo "NEBULA_PRODUCTION: $NEBULA_PRODUCTION"
-if [ "$NEBULA_PRODUCTION" = "False" ]; then
+if [ "${NEBULA_PRODUCTION:-False}" = "False" ]; then
     echo "Starting Gunicorn in dev mode..."
     uvicorn nebula.controller.controller:app --host 0.0.0.0 --port $NEBULA_CONTROLLER_PORT --log-level debug --proxy-headers --forwarded-allow-ips 127.0.0.1 &
 else
@@ -19,4 +19,4 @@ else
     uvicorn nebula.controller.controller:app --host 0.0.0.0 --port $NEBULA_CONTROLLER_PORT --log-level info --proxy-headers --forwarded-allow-ips 127.0.0.1 &
 fi
 
-tail -f /dev/null
+wait -n
