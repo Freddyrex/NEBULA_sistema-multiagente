@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from nebula.core.engine import Engine
 
 OPERATOR_COMMANDS_DIRNAME = "operator_commands"
-DEFAULT_POLL_INTERVAL_S = 5.0
+DEFAULT_POLL_INTERVAL_S = 2.0
 DEFAULT_COMMAND_TTL_S = 300.0
 
 # Actions served by the node-side operator bus (chatbot "act" mode).
@@ -162,10 +162,17 @@ class OperatorBus:
         participant = engine.config.participant
         self._idx = str(participant["device_args"]["idx"])
         self._scenario = participant["scenario_args"].get("name")
-        config_dir = os.environ.get("NEBULA_CONFIG_DIR") or participant.get("tracking_args", {}).get("config_dir", "")
-        if config_dir and not config_dir.endswith("config"):
-            # tracking config_dir points at the scenario folder; go one level up.
-            config_dir = os.path.dirname(config_dir.rstrip("/"))
+        env_config_dir = os.environ.get("NEBULA_CONFIG_DIR")
+        config_dir = env_config_dir or participant.get("tracking_args", {}).get("config_dir", "")
+        if config_dir:
+            # NEBULA_CONFIG_DIR is normally ``.../config/`` (with a trailing
+            # slash in Docker), while tracking_args.config_dir can point at a
+            # single scenario folder. Normalize before distinguishing them so
+            # every participant polls the same shared operator_commands path
+            # that the frontend writes to.
+            config_dir = os.path.normpath(config_dir)
+            if os.path.basename(config_dir) != "config":
+                config_dir = os.path.dirname(config_dir)
         self._commands_dir = operator_commands_dir(config_dir or None, self._scenario)
         self._poll_interval_s = poll_interval_s
         self._running = False

@@ -34,11 +34,13 @@ temp_est_high: 85.0
 # StragglerPredictor en vivo); aquí se exponen los de ratio >= este valor.
 straggler_ratio: 1.5
 
-# Sospecha bizantina: métricas cuyos outliers de última ronda se exponen
-# (proxy puntual; la varianza real de updates llega en el Sprint 3).
+# Sospecha bizantina: solo se marca si el nodo es outlier repetido en la ventana
+# reciente. Es evidencia estadística, no una etiqueta de verdad terreno.
 byzantine_metrics:
   - accuracy
   - f1_macro
+byzantine_window_rounds: 3
+byzantine_min_rounds: 2
 
 # Rondas sobreaprovisionadas: rondas completadas más allá de converged_at.
 overprovision_extra_rounds: 3
@@ -51,7 +53,7 @@ overprovision_extra_rounds: 3
 # confirmación humana.
 aggregator_policy:
   cooldown_rounds: 3
-  byzantine_target: Krum
+  byzantine_target: Median
   straggler_target: TrimmedMean
   clean_target: FedAvg
 
@@ -107,4 +109,3 @@ suggest_from_findings:
   # f1_recall_gap/low_recall con IID bajo → federación, solo con hipótesis
   # explícita; si no hay hipótesis cae en rejected[] con "no conviene".
   low_recall_federation: CFL
-

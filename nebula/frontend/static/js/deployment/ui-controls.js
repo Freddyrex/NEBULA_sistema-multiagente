@@ -587,11 +587,13 @@ const UIControls = (function() {
 
     function setupParticipantModal() {
         const modal = document.getElementById('participant-modal');
+        if (!modal) return;
         const closeButton = modal.querySelector('.close');
-
-        closeButton.addEventListener('click', () => {
-            $(modal).modal('hide');
-        });
+        if (closeButton) {
+            closeButton.addEventListener('click', () => {
+                $(modal).modal('hide');
+            });
+        }
     }
 
     function setupConfigButtons() {

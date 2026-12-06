@@ -1,14 +1,1347 @@
 {% extends "layout.html" %}
 {% block body %}
-<!-- Print statistics_url using jinja2 -->
-<!-- {{ statistics_url | safe }} -->
-<iframe src="{{ statistics_url | safe }}" width="100%" height="100%" style="border: none; overflow: hidden"></iframe>
 <style>
-    .navbar {
-        margin-bottom: 0;
+    #main { display: flex; flex-direction: column; min-height: 0; }
+    .stats-layout { display: flex; flex: 1; min-height: 70vh; background: #202124; }
+    .stats-frame { flex: 1; min-width: 0; }
+    .stats-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
+
+    /* Keep the impact panel visually continuous with TensorBoard's dark workspace. */
+    .stats-side {
+        --nb-bg: #202124;
+        --nb-surface: #292a2d;
+        --nb-text: #e8eaed;
+        --nb-text-muted: #bdc1c6;
+        --nb-line: #3c4043;
+        --nb-navy-900: #f57c00;
+        --nb-navy-700: #ff9800;
+        --nb-blue-500: #8ab4f8;
+        --nb-blue-300: #aecbfa;
+        --nb-coral-400: #ff8a65;
+        --nb-coral-600: #ff7043;
+        --nb-ok: #81c995;
+        --nb-warn: #fdd663;
+        --nb-error: #f28b82;
+        width: 360px;
+        flex: 0 0 360px;
+        overflow-y: auto;
+        background: var(--nb-bg);
+        border-left: 1px solid var(--nb-line);
+        padding: 0 12px 16px;
+        font-family: Roboto, Arial, sans-serif;
+        font-size: 13px;
+        color: var(--nb-text);
+        color-scheme: dark;
+        scrollbar-width: thin;
+        scrollbar-color: var(--nb-line) var(--nb-surface);
+    }
+    .stats-side::-webkit-scrollbar { width: 10px; }
+    .stats-side::-webkit-scrollbar-track { background: var(--nb-surface); }
+    .stats-side::-webkit-scrollbar-thumb {
+        background: var(--nb-line);
+        border-radius: 999px;
+        border: 2px solid var(--nb-surface);
+    }
+    .stats-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        min-height: 64px;
+        margin: 0 -12px 12px;
+        padding: 8px 12px;
+        background: #ef6c00;
+        color: #fff;
+    }
+    .stats-head > div { min-width: 0; flex: 1; }
+    .stats-eyebrow {
+        margin: 0 0 3px;
+        font-size: 0.65rem;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.82);
+    }
+    .stats-side h2 { font-size: 0.95rem; line-height: 1.15; font-weight: 500; margin: 0; color: #fff; }
+
+    /* Compact controls use the same orange accent and square edges as TensorBoard. */
+    .stats-btn {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 4px;
+        font-family: inherit;
+        font-size: 0.75rem;
+        line-height: 1.4;
+        padding: 5px 10px;
+        white-space: nowrap;
+        cursor: pointer;
+        border: 1px solid var(--nb-line);
+        background: var(--nb-surface);
+        color: var(--nb-text);
+    }
+    .stats-btn:hover { border-color: #ff9800; }
+    .stats-btn:focus-visible { outline: 2px solid #ffb74d; outline-offset: 1px; }
+    .stats-btn:disabled { opacity: 0.55; cursor: default; }
+    .stats-btn--solid {
+        background: #ef6c00;
+        border-color: #ef6c00;
+        color: #fff;
+    }
+    .stats-btn--solid:hover { background: #e65100; border-color: #e65100; }
+    .stats-head .stats-btn { padding-inline: 8px; font-size: 0.7rem; }
+
+    .stats-scenario-card {
+        margin-top: 0;
+        padding: 10px 12px;
+        background: var(--nb-surface);
+        border: 1px solid var(--nb-line);
+        border-radius: 4px;
+    }
+    .stats-scenario-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .stats-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.66rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--nb-text-muted);
+        white-space: nowrap;
+    }
+    .stats-status::before {
+        content: "";
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        background: var(--nb-text-muted);
+    }
+    .stats-status--ok::before { background: var(--nb-ok); }
+    .stats-status--running::before { background: var(--nb-blue-500); }
+    .stats-status--warn::before { background: var(--nb-warn); }
+    .stats-status--error::before { background: var(--nb-error); }
+    .stats-scenario-name {
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--nb-text);
+        word-break: break-all;
+    }
+    .stats-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+    .stats-pill {
+        padding: 1px 7px;
+        border: 1px solid var(--nb-line);
+        border-radius: 999px;
+        background: var(--nb-bg);
+        color: var(--nb-text-muted);
+        font-size: 0.62rem;
+        white-space: nowrap;
+    }
+
+    .stats-verdict {
+        margin-top: 12px;
+        padding: 10px 12px;
+        background: var(--nb-surface);
+        border-left: 3px solid var(--nb-coral-400);
+        border-radius: 0 4px 4px 0;
+    }
+    .stats-verdict strong {
+        display: block;
+        margin-bottom: 4px;
+        color: var(--nb-text);
+        font-size: 0.68rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+    .stats-verdict p { margin: 0; font-size: 0.78rem; line-height: 1.5; }
+
+    .stats-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+    .stats-kpi {
+        min-width: 0;
+        padding: 8px;
+        background: var(--nb-surface);
+        border: 1px solid var(--nb-line);
+        border-radius: 4px;
+    }
+    .stats-kpi > span {
+        display: block;
+        color: var(--nb-text-muted);
+        font-size: 0.68rem;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .stats-kpi strong {
+        display: block;
+        margin-top: 2px;
+        color: var(--nb-text);
+        font-size: 0.85rem;
+        font-weight: 600;
+        word-break: break-word;
+    }
+    .stats-kpi small { display: block; margin-top: 1px; font-size: 0.72rem; }
+    .stats-good { color: var(--nb-ok); }
+    .stats-bad { color: var(--nb-error); }
+    .stats-flat { color: var(--nb-text-muted); }
+    .stats-impact-note {
+        margin: 10px 0 0;
+        padding: 8px 10px;
+        border-left: 3px solid var(--nb-ok);
+        background: var(--nb-surface);
+        color: var(--nb-text-muted);
+        font-size: 0.72rem;
+        line-height: 1.45;
+    }
+    .stats-intervention-note { color: var(--nb-ok) !important; font-weight: 600; }
+
+    .stats-block { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--nb-line); }
+    .stats-block-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 8px;
+    }
+    .stats-block-head h3 {
+        margin: 0;
+        color: var(--nb-text-muted);
+        font-size: 0.72rem;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+    .stats-block-head span { color: var(--nb-text-muted); font-size: 0.68rem; }
+
+    .stats-chart {
+        padding: 10px;
+        margin-bottom: 10px;
+        background: var(--nb-surface);
+        border: 1px solid var(--nb-line);
+        border-radius: 4px;
+    }
+    .stats-chart-title {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        color: var(--nb-text);
+        font-weight: 600;
+    }
+    .stats-chart-name { font-size: 0.78rem; }
+    .stats-chart-final {
+        padding: 1px 7px;
+        border: 1px solid var(--nb-line);
+        border-radius: 999px;
+        background: var(--nb-bg);
+        color: var(--nb-text);
+        font-size: 0.66rem;
+        font-weight: 500;
+        white-space: nowrap;
+    }
+    .stats-chart-sub {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 2px 0 4px;
+        color: var(--nb-text-muted);
+        font-size: 0.62rem;
+    }
+    .stats-chart svg { width: 100%; height: 118px; display: block; overflow: visible; }
+
+    .stats-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: -2px 0 6px;
+        color: var(--nb-text-muted);
+        font-size: 0.7rem;
+    }
+    .stats-legend span { display: inline-flex; align-items: center; gap: 4px; }
+    .stats-legend i { width: 8px; height: 8px; border-radius: 999px; display: inline-block; }
+    .stats-legend .stats-legend-marker {
+        width: 18px;
+        height: 0;
+        border-top: 2px dashed #fff;
+        border-radius: 0;
+    }
+    .stats-legend .stats-series-marker {
+        width: 18px;
+        height: 0;
+        border-radius: 0;
+    }
+    .stats-legend .stats-series-marker--base { border-top: 2px dashed var(--nb-coral-400); }
+    .stats-legend .stats-series-marker--new { border-top: 2px solid var(--nb-blue-500); }
+
+    .stats-change {
+        padding: 9px 10px;
+        margin-bottom: 8px;
+        background: var(--nb-surface);
+        border: 1px solid var(--nb-line);
+        border-left: 3px solid var(--nb-blue-500);
+        border-radius: 4px;
+    }
+    .stats-change-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .stats-change-head strong { color: var(--nb-text); font-size: 0.74rem; }
+    .stats-change-status { display: block; margin-top: 3px; color: var(--nb-ok); font-size: 0.68rem; }
+    .stats-change-round {
+        padding: 1px 6px;
+        border: 1px solid var(--nb-line);
+        border-radius: 999px;
+        background: var(--nb-bg);
+        color: var(--nb-text-muted);
+        font-size: 0.61rem;
+        white-space: nowrap;
+    }
+    .stats-change-detail {
+        margin-top: 3px;
+        color: var(--nb-text-muted);
+        font-size: 0.75rem;
+        line-height: 1.45;
+        word-break: break-word;
+    }
+
+    .stats-empty {
+        padding: 10px;
+        border: 1px dashed var(--nb-line);
+        border-radius: 8px;
+        background: var(--nb-surface);
+        color: var(--nb-text-muted);
+        font-size: 0.76rem;
+    }
+
+    .stats-reopen { position: fixed; right: 12px; top: 76px; z-index: 9999; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28); }
+    .stats-layout--collapsed .stats-side { display: none; }
+
+    @media (max-width: 900px) {
+        .stats-layout { flex-direction: column; }
+        .stats-side {
+            width: auto;
+            flex: 0 0 auto;
+            max-height: 50vh;
+            border-left: 0;
+            border-top: 1px solid var(--nb-line);
+        }
     }
 </style>
-{% endblock %}
+<div class="stats-layout" id="stats-layout" data-scenario="{{ scenario_name | e }}">
+  <div class="stats-frame">
+    <iframe src="{{ statistics_url | safe }}" title="TensorBoard"></iframe>
+  </div>
+  <aside class="stats-side" id="stats-side" aria-live="polite">
+    <div class="stats-head">
+      <div>
+        <p class="stats-eyebrow">Agente adaptativo</p>
+        <h2>Impacto federativo</h2>
+      </div>
+      <button type="button" class="stats-btn" id="stats-hide">Ocultar</button>
+    </div>
 
-{% block footer %}
+    <div class="stats-scenario-card">
+      <div class="stats-scenario-top">
+        <span class="stats-status stats-status--muted" id="stats-status">Sin estado</span>
+        <span class="stats-scenario-name" id="stats-scenario">—</span>
+      </div>
+      <div class="stats-pills" id="stats-meta-pills"></div>
+    </div>
+
+    <div class="stats-verdict" id="stats-verdict">
+      <strong>Resumen de impacto</strong>
+      <p>Cargando…</p>
+    </div>
+
+    <div id="stats-summary"></div>
+
+    <div class="stats-block">
+      <div class="stats-block-head">
+        <h3>Evolución y punto de intervención</h3>
+        <span id="stats-rounds"></span>
+      </div>
+      <div id="stats-charts"><div class="stats-empty">Cargando…</div></div>
+      <div class="stats-legend" id="stats-legend"></div>
+    </div>
+
+    <div class="stats-block">
+      <div class="stats-block-head">
+        <h3>Historial y puntos de guardado</h3>
+        <span id="stats-change-count"></span>
+      </div>
+      <div id="stats-changes"><div class="stats-empty">Cargando…</div></div>
+    </div>
+  </aside>
+  <button type="button" class="stats-btn stats-btn--solid stats-reopen" id="stats-reopen" hidden>Impacto del agente</button>
+</div>
+<script>
+(function(){
+  'use strict';
+
+  var layout = document.getElementById('stats-layout');
+  var hideBtn = document.getElementById('stats-hide');
+  var reopenBtn = document.getElementById('stats-reopen');
+  var changesHost = document.getElementById('stats-changes');
+  var chartsHost = document.getElementById('stats-charts');
+  var summaryHost = document.getElementById('stats-summary');
+  var verdictHost = document.getElementById('stats-verdict');
+  var legendHost = document.getElementById('stats-legend');
+  var scenario = layout.getAttribute('data-scenario') || '';
+  var enc = encodeURIComponent(scenario);
+  var MAX_METRICS = 3;
+  var TINY = 1e-9;
+  var typeColors = {};
+
+  var STATUS_LABELS = {
+    running: 'En ejecución',
+    started: 'En ejecución',
+    in_progress: 'En ejecución',
+    completed: 'Completada',
+    finished: 'Finalizada',
+    success: 'Completada',
+    pending: 'Pendiente',
+    stopped: 'Detenida',
+    failed: 'Fallida',
+    error: 'Error'
+  };
+  var METRIC_LABELS = {
+    accuracy: 'Exactitud',
+    loss: 'Pérdida',
+    f1_macro: 'F1 macro',
+    recall_macro: 'Recall macro',
+    precision_macro: 'Precisión macro',
+    cpu_percent: 'CPU',
+    ram_percent: 'RAM',
+    cpu_temp: 'Temperatura CPU',
+    round_time_s: 'Tiempo por ronda',
+    bytes_sent: 'Red enviada',
+    bytes_received: 'Red recibida',
+    cpu_temp_est: 'Temperatura CPU estimada',
+    gpu_temp_est: 'Temperatura GPU estimada',
+    energy_total: 'Energía total',
+    energy_estimated: 'Energía estimada'
+  };
+  var CHANGE_LABELS = {
+    select_aggregator: 'Cambio de agregador',
+    propose_architecture_change: 'Cambio de arquitectura',
+    pause_node: 'Selección de clientes',
+    propose_new_simulation: 'Nueva simulación',
+    action_proposed: 'Acción propuesta',
+    action_executed: 'Acción ejecutada'
+  };
+  var IGNORED_EVENTS = {
+    analyze: 1,
+    answer: 1,
+    answer_degraded: 1,
+    action_confirmed: 1,
+    action_rejected: 1,
+    scenario_finished: 1
+  };
+
+  var T = readTokens();
+
+  hideBtn.addEventListener('click', function(){
+    layout.classList.add('stats-layout--collapsed');
+    reopenBtn.hidden = false;
+  });
+  reopenBtn.addEventListener('click', function(){
+    layout.classList.remove('stats-layout--collapsed');
+    reopenBtn.hidden = true;
+  });
+
+  function readTokens() {
+    var cs = getComputedStyle(document.getElementById('stats-side') || document.documentElement);
+    function token(name, fallback) {
+      var value = (cs.getPropertyValue(name) || '').trim();
+      return value || fallback;
+    }
+    return {
+      bg: token('--nb-bg', '#F7F9FC'),
+      surface: token('--nb-surface', '#EEF2F8'),
+      text: token('--nb-text', '#3A3F55'),
+      muted: token('--nb-text-muted', '#7C8199'),
+      line: token('--nb-line', '#D9DFEA'),
+      navy: token('--nb-navy-900', '#1B1F3B'),
+      navy700: token('--nb-navy-700', '#1F3F6E'),
+      blue: token('--nb-blue-500', '#3E7CB1'),
+      blueSoft: token('--nb-blue-300', '#4A90C2'),
+      coral: token('--nb-coral-400', '#FF8A65'),
+      coralStrong: token('--nb-coral-600', '#C4532F'),
+      ok: token('--nb-ok', '#2E9E6B'),
+      warn: token('--nb-warn', '#D99A1B'),
+      error: token('--nb-error', '#D64545')
+    };
+  }
+
+  function api() { return window.NebulaApi || {}; }
+  function summaryUrl(scenarioId) {
+    var targetScenario = scenarioId || scenario;
+    var targetEnc = encodeURIComponent(targetScenario);
+    var a = api();
+    return a.scenarioSummary ? a.scenarioSummary(targetScenario)
+      : '/platform/api/scenarios/' + targetEnc + '/summary';
+  }
+  function seriesUrl(metric, scenarioId) {
+    var targetScenario = scenarioId || scenario;
+    var targetEnc = encodeURIComponent(targetScenario);
+    var a = api();
+    return a.scenarioSeries ? a.scenarioSeries(targetScenario, metric)
+      : '/platform/api/scenarios/' + targetEnc + '/metrics?metric=' + encodeURIComponent(metric);
+  }
+  function auditEventsUrl() {
+    var a = api();
+    return a.scenarioAuditEvents ? a.scenarioAuditEvents(scenario)
+      : '/platform/api/scenarios/' + enc + '/events';
+  }
+  function actionCheckpointsUrl() {
+    return '/platform/api/scenarios/' + enc + '/action-checkpoints';
+  }
+  function operatorUrl() {
+    var a = api();
+    return a.operatorChanges ? a.operatorChanges(scenario)
+      : '/platform/api/operator-changes/' + enc;
+  }
+
+  function getJSON(url) {
+    return fetch(url, {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+      .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  }
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  }
+  function svgEl(tag, attrs, parent) {
+    var n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.keys(attrs || {}).forEach(function(k){ n.setAttribute(k, attrs[k]); });
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+  function num(value) {
+    if (value === null || value === undefined || value === '') return null;
+    var n = Number(value);
+    return isFinite(n) ? n : null;
+  }
+  function metricLabel(name) {
+    if (METRIC_LABELS[name]) return METRIC_LABELS[name];
+    return String(name || 'métrica')
+      .replace(/[_-]+/g, ' ')
+      .replace(/^\w/, function(c){ return c.toUpperCase(); });
+  }
+  function labelForType(type) {
+    if (CHANGE_LABELS[type]) return CHANGE_LABELS[type];
+    return String(type || 'cambio')
+      .replace(/[_-]+/g, ' ')
+      .replace(/^\w/, function(c){ return c.toUpperCase(); });
+  }
+  function unitOf(meta) { return (meta && meta.unit) || ''; }
+  function higherIsBetter(meta) { return !(meta && meta.higher_is_better === false); }
+  function digitsOf(meta) {
+    var d = meta && meta.digits !== undefined && meta.digits !== null ? Number(meta.digits) : 2;
+    if (!isFinite(d)) d = 2;
+    return Math.max(0, Math.min(6, d));
+  }
+  function fmtValue(value, meta) {
+    var v = num(value);
+    if (v === null) return '—';
+    var unit = unitOf(meta);
+    if (unit === 'ratio') return (v * 100).toFixed(1) + '%';
+    if (unit === '%') return v.toFixed(1) + '%';
+    var text = v.toFixed(digitsOf(meta));
+    if (unit === 'nats') return text;
+    return unit ? text + ' ' + unit : text;
+  }
+  function fmtDelta(delta, meta) {
+    var d = num(delta);
+    if (d === null) return '—';
+    var unit = unitOf(meta);
+    var sign = d > 0 ? '+' : '';
+    if (unit === 'ratio' || unit === '%') {
+      var pp = unit === 'ratio' ? d * 100 : d;
+      return sign + pp.toFixed(1) + ' pp';
+    }
+    return sign + d.toFixed(digitsOf(meta)) + (unit ? ' ' + unit : '');
+  }
+  function axisLabel(value, meta) {
+    var unit = unitOf(meta);
+    if (unit === 'ratio') return (value * 100).toFixed(0) + '%';
+    if (unit === '%') return value.toFixed(0) + '%';
+    var digits = digitsOf(meta);
+    return value.toFixed(digits > 2 ? 2 : digits);
+  }
+  function statusLabel(status) {
+    var key = String(status || '').toLowerCase();
+    return STATUS_LABELS[key] || status || 'Sin estado';
+  }
+  function statusClass(status) {
+    var key = String(status || '').toLowerCase();
+    if (key === 'completed' || key === 'finished' || key === 'success') return 'stats-status--ok';
+    if (key === 'running' || key === 'started' || key === 'in_progress') return 'stats-status--running';
+    if (key === 'failed' || key === 'error' || key === 'stopped') return 'stats-status--error';
+    if (key === 'pending') return 'stats-status--warn';
+    return 'stats-status--muted';
+  }
+  function deltaClass(delta, meta) {
+    var d = num(delta);
+    if (d === null) return 'stats-flat';
+    var score = d * (higherIsBetter(meta) ? 1 : -1);
+    if (score > TINY) return 'stats-good';
+    if (score < -TINY) return 'stats-bad';
+    return 'stats-flat';
+  }
+  function trendWord(delta, meta) {
+    var cls = deltaClass(delta, meta);
+    if (cls === 'stats-good') return 'mejora';
+    if (cls === 'stats-bad') return 'empeora';
+    return 'sin cambio';
+  }
+  function assignTypeColors(changes) {
+    typeColors = {};
+    var types = [];
+    changes.forEach(function(c){
+      if (types.indexOf(c.type) < 0) types.push(c.type);
+    });
+    types.sort();
+    var palette = [T.blue, T.coral, T.ok, T.warn, T.navy700, T.coralStrong, T.blueSoft];
+    types.forEach(function(type, i){ typeColors[type] = palette[i % palette.length]; });
+  }
+  function colorFor(type) { return typeColors[type] || T.muted; }
+  function roundForTs(events, ts) {
+    if (!ts) return null;
+    var t = Date.parse(ts);
+    if (!isFinite(t)) return null;
+    var best = null;
+    var diff = Infinity;
+    events.forEach(function(e){
+      var et = Date.parse(e.ts);
+      if (!isFinite(et) || e.round === null || e.round === undefined) return;
+      var d = Math.abs(et - t);
+      if (d < diff) { diff = d; best = e.round; }
+    });
+    return diff <= 5 * 60 * 1000 ? best : null;
+  }
+  function isBareDetail(detail, type) {
+    if (!detail) return true;
+    var text = String(detail).trim();
+    if (!text) return true;
+    if (text === type) return true;
+    return text.indexOf('action_') === 0 || text === 'analyze' ||
+      text === 'answer' || text === 'ask_answered' || text === 'ask_degraded';
+  }
+  function paramsText(params) {
+    if (!params || typeof params !== 'object') return '';
+    return Object.keys(params).map(function(key){
+      var value = params[key];
+      if (value !== null && typeof value === 'object') {
+        try { value = JSON.stringify(value); } catch (e) { value = String(value); }
+      }
+      return key + ': ' + value;
+    }).join(' · ');
+  }
+  function changeList(events, operator) {
+    var byKey = {};
+    events.forEach(function(e){
+      if (!e || !e.type || e.applied !== true || e.event !== 'action_executed') return;
+      var round = (e.round === null || e.round === undefined) ? null : Number(e.round);
+      if (!isFinite(round)) round = null;
+      var type = e.kind || e.type;
+      var key = e.action_id ? 'action:' + e.action_id : type + '@' + round;
+      byKey[key] = {
+        id: e.action_id,
+        type: type,
+        round: round,
+        detail: e.outcome_detail || e.detail,
+        source: e.source,
+        ts: e.ts,
+        status: e.partial ? 'partially_applied' : 'applied',
+        partial: !!e.partial
+      };
+    });
+    var list = Object.keys(byKey).map(function(k){ return byKey[k]; });
+    // Legacy operator commands count only when a node confirms success.
+    operator.forEach(function(c){
+      var results = c && Array.isArray(c.results) ? c.results : [];
+      var succeeded = results.some(function(r){
+        return r && (r.ok === true || r.success === true || String(r.status || '').toLowerCase() === 'success');
+      });
+      if (!c || !c.action || !succeeded) return;
+      var round = roundForTs(events, c.issued_at);
+      list.push({
+        id: c.id,
+        type: c.action,
+        round: round,
+        detail: paramsText(c.params),
+        source: 'operator',
+        ts: c.issued_at,
+        status: 'applied',
+        partial: false
+      });
+    });
+    list.sort(function(a, b){
+      var ra = a.round === null ? Infinity : a.round;
+      var rb = b.round === null ? Infinity : b.round;
+      if (ra !== rb) return ra - rb;
+      return String(a.ts || '').localeCompare(String(b.ts || ''));
+    });
+    return list;
+  }
+  function draftIntervention(meta) {
+    var origin = meta && meta.derived_from;
+    var details = [];
+    var sourceRound = null;
+    var parent = null;
+    if (origin && typeof origin === 'object' && origin.scenario) {
+      var sourceChanges = origin.changes;
+      if (!sourceChanges || typeof sourceChanges !== 'object' || !Object.keys(sourceChanges).length) return null;
+      details = Object.keys(sourceChanges).map(function(kind){
+        var change = sourceChanges[kind];
+        return labelForType(kind) + (change && typeof change === 'object' ? ': ' + paramsText(change) : '');
+      });
+      sourceRound = num(origin.round);
+      parent = String(origin.scenario);
+    } else if (/\s\(arq\. v2\)$/i.test(String(meta && meta.title || ''))) {
+      // Older SMAC draft runs lost derived_from before it was persisted. Their
+      // stable title suffix still identifies that the accepted change was
+      // incorporated before this new run's first round.
+      details = ['El linaje anterior no quedó guardado en el escenario'];
+    } else {
+      return null;
+    }
+    return {
+      id: 'draft:' + (parent || String(meta.id || 'scenario')),
+      type: 'propose_architecture_change',
+      round: 0,
+      detail: (parent ? 'Borrador aceptado desde ' + parent +
+        (sourceRound !== null ? ' en r' + sourceRound : '') : 'Borrador SMAC aceptado') + ' · ' + details.join(' · '),
+      status: 'applied',
+      partial: false,
+      pre_run: true,
+      source_round: sourceRound,
+      source_scenario: parent || null
+    };
+  }
+  function comparisonParent(meta) {
+    if (!meta || !meta.derived_from || (meta.resume_from && meta.resume_from.scenario)) return null;
+    var parent = meta.parent_scenario || meta.derived_from.scenario;
+    return parent ? String(parent) : null;
+  }
+  function loadParentComparison(meta, metricNames) {
+    var parent = comparisonParent(meta);
+    if (!parent) return Promise.resolve(null);
+    return getJSON(summaryUrl(parent)).then(function(summary){
+      var parentMeta = (summary || {}).scenario || {};
+      var requests = metricNames.map(function(name){
+        return getJSON(seriesUrl(name, parent)).catch(function(){ return null; });
+      });
+      return Promise.all(requests).then(function(seriesList){
+        var metrics = {};
+        metricNames.forEach(function(name, i){
+          var series = seriesList[i];
+          var points = series && Array.isArray(series.series) ? series.series
+            .filter(function(p){ return p.scope === 'global' && num(p.round) !== null && num(p.value) !== null; })
+            .map(function(p){ return {round: Number(p.round), value: Number(p.value)}; })
+            .sort(function(a, b){ return a.round - b.round; }) : [];
+          if (points.length) metrics[name] = {points: points, meta: series.meta || {}};
+        });
+        var parentStatus = String(parentMeta.status || '').toLowerCase();
+        var interrupted = ['stopped', 'failed', 'error', 'paused'].indexOf(parentStatus) >= 0;
+        return {id: parent, title: parentMeta.title || parent,
+          label: interrupted ? 'Corrida original interrumpida' : 'Corrida original',
+          rounds_completed: num(parentMeta.rounds_completed), metrics: metrics};
+      });
+    }).catch(function(){ return null; });
+  }
+  function comparisonAround(item, change) {
+    if (change.round === null || change.round === undefined) return null;
+    var before = item.points.filter(function(p){ return p.round <= change.round; }).slice(-3);
+    var after = item.points.filter(function(p){ return p.round > change.round; }).slice(0, 3);
+    function avg(rows) {
+      if (!rows.length) return null;
+      return rows.reduce(function(total, p){ return total + p.value; }, 0) / rows.length;
+    }
+    function range(rows) {
+      if (!rows.length) return '';
+      return 'r' + rows[0].round + (rows.length > 1 ? '–r' + rows[rows.length - 1].round : '');
+    }
+    return {before: avg(before), after: avg(after), beforeRange: range(before), afterRange: range(after)};
+  }
+  function safeId(name) {
+    return String(name || 'metric').replace(/[^a-zA-Z0-9_-]/g, '_');
+  }
+
+  function renderScenario(meta) {
+    var status = document.getElementById('stats-status');
+    status.textContent = statusLabel(meta.status);
+    status.className = 'stats-status ' + statusClass(meta.status);
+    document.getElementById('stats-scenario').textContent = meta.name || scenario || '—';
+
+    var pills = document.getElementById('stats-meta-pills');
+    pills.textContent = '';
+    function addPill(text) {
+      if (text) pills.appendChild(el('span', 'stats-pill', text));
+    }
+    var completed = num(meta.rounds_completed);
+    var total = num(meta.rounds_total);
+    if (completed !== null || total !== null) {
+      addPill('Rondas ' + (completed !== null ? completed : '—') + ' / ' + (total !== null ? total : '—'));
+    }
+    if (Array.isArray(meta.nodes) && meta.nodes.length) {
+      addPill(meta.nodes.length + (meta.nodes.length === 1 ? ' nodo' : ' nodos'));
+    }
+    if (meta.aggregator) addPill('Agregador: ' + meta.aggregator);
+    if (meta.dataset) addPill('Dataset: ' + meta.dataset);
+    if (meta.model) addPill('Modelo: ' + meta.model);
+  }
+
+  function renderVerdict(changes, checkpoints) {
+    verdictHost.textContent = '';
+    verdictHost.appendChild(el('strong', null, 'Resumen de impacto'));
+    if (!changes.length) {
+      var failed = (checkpoints || []).filter(function(a){ return a && a.status === 'failed'; }).length;
+      var message = failed
+        ? failed + (failed === 1 ? ' sugerencia aceptada no pudo aplicarse.' : ' sugerencias aceptadas no pudieron aplicarse.') +
+          ' Las curvas muestran el entrenamiento desde r0; no existe un tramo posterior atribuible a esos cambios.'
+        : 'No hay sugerencias confirmadas y ejecutadas en el registro. Las curvas muestran el entrenamiento completo desde r0; esa mejora general no se puede atribuir a una sugerencia.';
+      verdictHost.appendChild(el('p', null, message));
+      return;
+    }
+    var preRunChanges = changes.filter(function(c){ return c.pre_run; });
+    var rounds = changes.filter(function(c){ return !c.pre_run && c.round !== null; })
+      .map(function(c){ return 'r' + c.round; });
+    var where = rounds.length ? ' después de ' + rounds.join(', ') : '';
+    if (preRunChanges.length) where += ' incorporada al iniciar en r0';
+    verdictHost.appendChild(el('p', null,
+      changes.length + (changes.length === 1 ? ' sugerencia confirmada y aplicada' : ' sugerencias confirmadas y aplicadas') +
+      where + '. La línea blanca punteada marca el punto de intervención. Las curvas describen la evolución observada y no prueban causalidad.'));
+  }
+
+  function renderSummary(changes, metricData, comparison) {
+    summaryHost.textContent = '';
+    if (!changes.length) return;
+    var hasBaseline = (metricData || []).some(function(item){ return item.baseline && item.baseline.points.length; });
+    var text = changes.every(function(c){ return c.pre_run; })
+      ? (hasBaseline
+        ? 'La nueva corrida empieza en r0. La línea discontinua compara la corrida original interrumpida con la nueva configuración; las diferencias son observadas y no prueban causalidad.'
+        : 'El cambio se incorporó antes de iniciar esta simulación. La línea marca r0; esta curva no contiene un tramo previo al cambio.')
+      : 'Las cifras por cambio usan hasta 3 rondas con datos a cada lado. La ronda de aplicación pertenece al tramo previo; el tramo posterior empieza en la ronda siguiente.';
+    if (hasBaseline && comparison && comparison.title) text += ' Base: ' + comparison.title + '.';
+    summaryHost.appendChild(el('div', 'stats-impact-note', text));
+  }
+
+  function drawChart(host, item, changes) {
+    var box = el('div', 'stats-chart');
+    var title = el('div', 'stats-chart-title');
+    title.appendChild(el('span', 'stats-chart-name', metricLabel(item.name)));
+    var last = item.points.length ? item.points[item.points.length - 1] : null;
+    if (last) title.appendChild(el('span', 'stats-chart-final', 'fin ' + fmtValue(last.value, item.meta)));
+    var baseline = item.baseline || null;
+    var baselineLast = baseline && baseline.points.length ? baseline.points[baseline.points.length - 1] : null;
+    if (baselineLast) title.appendChild(el('span', 'stats-chart-final', 'base ' + fmtValue(baselineLast.value, baseline.meta)));
+    box.appendChild(title);
+
+    if (!item.points.length) {
+      box.appendChild(el('div', 'stats-empty', 'Sin datos de ' + metricLabel(item.name) + '.'));
+      host.appendChild(box);
+      return;
+    }
+
+    var W = 340, H = 120, L = 38, R = 8, TOP = 10, BOTTOM = 18;
+    var plotW = W - L - R;
+    var plotH = H - TOP - BOTTOM;
+    var allPoints = baseline ? item.points.concat(baseline.points) : item.points;
+    var rounds = allPoints.map(function(p){ return p.round; });
+    var minR = Math.min.apply(null, rounds);
+    var maxR = Math.max.apply(null, rounds);
+    var values = allPoints.map(function(p){ return p.value; });
+    var lo = Math.min.apply(null, values);
+    var hi = Math.max.apply(null, values);
+    if (hi - lo < TINY) {
+      var base = Math.abs(hi) > TINY ? Math.abs(hi) : 1;
+      lo -= base * 0.1;
+      hi += base * 0.1;
+    } else {
+      var pad = (hi - lo) * 0.1;
+      lo -= pad;
+      hi += pad;
+    }
+    var X = function(r) {
+      return maxR === minR ? L + plotW / 2 : L + (r - minR) / (maxR - minR) * plotW;
+    };
+    var Y = function(v) { return TOP + (hi - v) / (hi - lo) * plotH; };
+
+    var sub = el('div', 'stats-chart-sub');
+    sub.appendChild(el('span', null, baselineLast
+      ? 'Original r' + baseline.points[0].round + '–r' + baselineLast.round + ' · nueva r' +
+        item.points[0].round + '–r' + last.round
+      : 'r' + minR + ' → r' + maxR));
+    var relevantChanges = changes.filter(function(c){
+      return c.pre_run || (c.round !== null && c.round >= minR && c.round <= maxR);
+    });
+    var changeRounds = [];
+    relevantChanges.forEach(function(c){
+      var label = 'r' + c.round;
+      if (changeRounds.indexOf(label) < 0) changeRounds.push(label);
+    });
+    var hasPreRunChange = relevantChanges.some(function(c){ return c.pre_run; });
+    sub.appendChild(el('span', relevantChanges.length ? 'stats-intervention-note' : null, relevantChanges.length
+      ? (hasPreRunChange && changeRounds.length === 1 ? 'Cambio incorporado desde r0'
+        : (hasPreRunChange ? 'Cambio en r0 · aplicado tras ' + changeRounds.filter(function(label){ return label !== 'r0'; }).join(', ')
+          : 'Aplicado tras ' + changeRounds.join(', ')))
+      : (baselineLast ? 'Comparación observada' : 'Curva completa desde r0')));
+    box.appendChild(sub);
+
+    var svg = svgEl('svg', {viewBox: '0 0 ' + W + ' ' + H, role: 'img',
+      'aria-label': metricLabel(item.name) + ' por ronda'}, box);
+
+    [0, 0.5, 1].forEach(function(f){
+      var y = TOP + f * plotH;
+      svgEl('line', {x1: L, x2: L + plotW, y1: y, y2: y, stroke: T.line, 'stroke-width': 1}, svg);
+      var value = hi - f * (hi - lo);
+      svgEl('text', {x: L - 4, y: y + 3, 'font-size': 7.5, fill: T.muted, 'text-anchor': 'end'}, svg)
+        .textContent = axisLabel(value, item.meta);
+    });
+
+    // Shade rounds after a successful intervention; its recorded round is the
+    // last completed pre-change round, so the effect window starts at r + 1.
+    changes.forEach(function(c){
+      if (c.round === null || c.round === undefined || c.round < minR || c.round >= maxR) return;
+      var boundary = (X(c.round) + X(c.round + 1)) / 2;
+      svgEl('rect', {x: boundary, y: TOP, width: Math.max(0, L + plotW - boundary), height: plotH,
+        fill: T.ok, opacity: 0.07}, svg);
+    });
+
+    var gradientId = 'stats-grad-' + safeId(item.name);
+    var defs = svgEl('defs', {}, svg);
+    var gradient = svgEl('linearGradient', {id: gradientId, x1: '0', y1: '0', x2: '0', y2: '1'}, defs);
+    svgEl('stop', {offset: '0%', 'stop-color': T.blue, 'stop-opacity': '0.22'}, gradient);
+    svgEl('stop', {offset: '100%', 'stop-color': T.blue, 'stop-opacity': '0'}, gradient);
+
+    if (baseline && baseline.points.length) {
+      var basePath = 'M ' + X(baseline.points[0].round).toFixed(2) + ' ' + Y(baseline.points[0].value).toFixed(2);
+      baseline.points.forEach(function(p, i){
+        if (i) basePath += ' L ' + X(p.round).toFixed(2) + ' ' + Y(p.value).toFixed(2);
+      });
+      svgEl('path', {d: basePath, fill: 'none', stroke: T.coral, 'stroke-width': 2,
+        'stroke-dasharray': '5 3', 'stroke-linejoin': 'round', 'stroke-linecap': 'round',
+        'vector-effect': 'non-scaling-stroke'}, svg);
+      baseline.points.forEach(function(p){
+        svgEl('circle', {cx: X(p.round), cy: Y(p.value), r: 1.8,
+          fill: T.bg, stroke: T.coral, 'stroke-width': 1.4}, svg);
+      });
+    }
+
+    var linePath = 'M ' + X(item.points[0].round).toFixed(2) + ' ' + Y(item.points[0].value).toFixed(2);
+    item.points.forEach(function(p, i){
+      if (i) linePath += ' L ' + X(p.round).toFixed(2) + ' ' + Y(p.value).toFixed(2);
+    });
+    var areaPath = linePath +
+      ' L ' + X(last.round).toFixed(2) + ' ' + (TOP + plotH).toFixed(2) +
+      ' L ' + X(item.points[0].round).toFixed(2) + ' ' + (TOP + plotH).toFixed(2) + ' Z';
+    svgEl('path', {d: areaPath, fill: 'url(#' + gradientId + ')', stroke: 'none'}, svg);
+    svgEl('path', {d: linePath, fill: 'none', stroke: T.blue, 'stroke-width': 2,
+      'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke'}, svg);
+
+    var every = Math.max(1, Math.ceil(item.points.length / 18));
+    item.points.forEach(function(p, i){
+      if (i % every !== 0 && i !== item.points.length - 1) return;
+      var dot = svgEl('circle', {cx: X(p.round), cy: Y(p.value), r: 1.8,
+        fill: T.surface, stroke: T.blue, 'stroke-width': 1.4}, svg);
+      svgEl('title', {}, dot).textContent = 'r' + p.round + ' · ' + fmtValue(p.value, item.meta);
+    });
+
+    changes.forEach(function(c){
+      if (!c.pre_run && (c.round === null || c.round === undefined || c.round < minR || c.round > maxR)) return;
+      var x = c.pre_run ? X(minR) : (c.round < maxR ? (X(c.round) + X(c.round + 1)) / 2 : X(c.round));
+      var color = colorFor(c.type);
+      var marker = svgEl('line', {x1: x, x2: x, y1: TOP, y2: TOP + plotH,
+        stroke: '#ffffff', 'stroke-width': 2.5, 'stroke-dasharray': '3 3',
+        'vector-effect': 'non-scaling-stroke'}, svg);
+      svgEl('title', {}, marker).textContent = c.pre_run
+        ? 'Cambio del agente incorporado al iniciar la corrida en r0. ' + c.detail
+        : labelForType(c.type) +
+          (c.partial ? ' aplicada parcialmente después de r' : ' aplicada después de r') + c.round;
+      svgEl('circle', {cx: x, cy: TOP, r: 3, fill: c.pre_run ? '#ffffff' : color,
+        stroke: T.bg, 'stroke-width': 1}, svg);
+    });
+
+    svgEl('text', {x: L, y: H - 3, 'font-size': 8, fill: T.muted}, svg).textContent = 'r' + minR;
+    svgEl('text', {x: L + plotW, y: H - 3, 'font-size': 8, fill: T.muted, 'text-anchor': 'end'}, svg)
+      .textContent = 'r' + maxR;
+
+    if (baselineLast && last) {
+      var observedDelta = last.value - baselineLast.value;
+      box.appendChild(el('div', 'stats-chart-sub', 'Original r' + baselineLast.round + ': ' +
+        fmtValue(baselineLast.value, baseline.meta) + ' · nueva r' + last.round + ': ' +
+        fmtValue(last.value, item.meta) + ' · diferencia observada ' + fmtDelta(observedDelta, item.meta)));
+    }
+
+    host.appendChild(box);
+  }
+
+  function renderLegend(changes, metricData, comparison) {
+    legendHost.textContent = '';
+    var hasBaseline = metricData.some(function(item){ return item.baseline && item.baseline.points.length; });
+    if (hasBaseline) {
+      var baselineLegend = el('span');
+      baselineLegend.appendChild(el('i', 'stats-series-marker stats-series-marker--base'));
+      baselineLegend.appendChild(document.createTextNode(comparison && comparison.label || 'Corrida original'));
+      legendHost.appendChild(baselineLegend);
+      var newRunLegend = el('span');
+      newRunLegend.appendChild(el('i', 'stats-series-marker stats-series-marker--new'));
+      newRunLegend.appendChild(document.createTextNode('Nueva corrida con sugerencia'));
+      legendHost.appendChild(newRunLegend);
+    }
+    if (changes.some(function(c){ return c.round !== null && c.round !== undefined; })) {
+      var intervention = el('span');
+      intervention.appendChild(el('i', 'stats-legend-marker'));
+      intervention.appendChild(document.createTextNode('Punto de intervención'));
+      legendHost.appendChild(intervention);
+    }
+    var seen = [];
+    changes.forEach(function(c){
+      if (c.round === null || c.round === undefined) return;
+      if (seen.indexOf(c.type) < 0) seen.push(c.type);
+    });
+    seen.forEach(function(type){
+      var item = el('span');
+      var dot = el('i');
+      dot.style.background = colorFor(type);
+      item.appendChild(dot);
+      item.appendChild(document.createTextNode(labelForType(type)));
+      legendHost.appendChild(item);
+    });
+  }
+
+  function renderChanges(changes, metricData, totalRounds, checkpoints) {
+    changesHost.textContent = '';
+    var savedIds = {};
+    (checkpoints || []).forEach(function(a){ if (a && a.action_id) savedIds[String(a.action_id)] = true; });
+    (checkpoints || []).forEach(function(a){
+      var card = el('div', 'stats-change');
+      card.style.borderLeftColor = a.status === 'failed' || a.status === 'rejected' ? T.error : colorFor(a.kind);
+      var stages = {proposed: 'Sugerida · pendiente de aceptación', accepted: 'Aceptada · falta registrar ejecución',
+        applied: 'Aplicada · esperando rondas de verificación', waiting: 'Aplicada · esperando rondas de verificación',
+        awaiting_metrics: 'Aplicada · esperando métricas del punto de guardado', verified: 'Aplicada · punto de guardado registrado',
+        partially_applied: 'Aplicada parcialmente · revisar nodos', partial_waiting: 'Aplicada parcialmente · esperando rondas',
+        partial_awaiting_metrics: 'Aplicada parcialmente · esperando métricas', partially_verified: 'Aplicación parcial · punto de guardado registrado',
+        failed: 'Aceptada · ejecución fallida', rejected: 'Rechazada'};
+      var head = el('div', 'stats-change-head');
+      head.appendChild(el('strong', null, labelForType(a.kind)));
+      head.appendChild(el('span', 'stats-change-round', stages[a.status] || 'Estado sin determinar'));
+      card.appendChild(head);
+      if (a.executed_round !== null && a.executed_round !== undefined)
+        card.appendChild(el('small', 'stats-change-status', 'Ronda de aplicación: r' + a.executed_round));
+      if (a.description) card.appendChild(el('div', 'stats-change-detail', a.description));
+      if (a.params && Object.keys(a.params).length)
+        card.appendChild(el('div', 'stats-change-detail', paramsText(a.params)));
+      if (a.detail) card.appendChild(el('div', 'stats-change-detail', a.detail));
+      if (a.status !== 'verified' && a.status !== 'partially_verified' && a.before && Object.keys(a.before).length) {
+        var beforeNames = ['f1_macro', 'precision_macro', 'recall_macro', 'accuracy', 'loss']
+          .filter(function(name){ return a.before[name] !== undefined; });
+        if (beforeNames.length) {
+          card.appendChild(el('small', 'stats-change-status',
+            'Valores guardados antes del cambio · r' + (a.executed_round === null ? '—' : a.executed_round)));
+          var beforeKpis = el('div', 'stats-kpis');
+          beforeNames.forEach(function(name){
+            var meta = {};
+            metricData.some(function(item){ if (item.name === name) { meta = item.meta || {}; return true; } return false; });
+            var cell = el('div', 'stats-kpi');
+            cell.appendChild(el('span', null, metricLabel(name)));
+            cell.appendChild(el('strong', null, fmtValue(a.before[name], meta)));
+            cell.appendChild(el('small', 'stats-flat', 'antes de la intervención'));
+            beforeKpis.appendChild(cell);
+          });
+          card.appendChild(beforeKpis);
+        }
+      }
+      if (a.status === 'verified' || a.status === 'partially_verified') {
+        card.appendChild(el('small', 'stats-change-status', 'Valores capturados en r' + a.checkpoint_round + ' · antes de la acción → después de la acción'));
+        var kpis = el('div', 'stats-kpis');
+        var names = Object.keys(a.after || {}).filter(function(name){ return a.before && a.before[name] !== undefined; });
+        names.slice(0, 6).forEach(function(name){
+          var before = num(a.before[name]), after = num(a.after[name]);
+          var meta = {};
+          metricData.some(function(item){ if (item.name === name) { meta = item.meta || {}; return true; } return false; });
+          var cell = el('div', 'stats-kpi');
+          cell.appendChild(el('span', null, metricLabel(name)));
+          cell.appendChild(el('strong', null, fmtValue(before, meta) + ' → ' + fmtValue(after, meta)));
+          cell.appendChild(el('small', deltaClass(after - before, meta), fmtDelta(after - before, meta) + ' · r' + a.executed_round + ' → r' + a.checkpoint_round));
+          kpis.appendChild(cell);
+        });
+        if (kpis.childNodes.length) card.appendChild(kpis);
+        else card.appendChild(el('div', 'stats-empty', 'Se guardó el resultado, pero no hay métricas comunes antes y después para calcular variación.'));
+      } else if (['waiting', 'applied', 'awaiting_metrics', 'partial_waiting', 'partially_applied', 'partial_awaiting_metrics'].indexOf(a.status) >= 0) {
+        card.appendChild(el('div', 'stats-empty', a.due_round ? 'El punto se guardará al llegar a r' + a.due_round + '.' : 'La auditoría no contiene ronda suficiente para fijar el punto de guardado.'));
+      } else if (a.status === 'failed') {
+        card.appendChild(el('div', 'stats-empty', 'No hay valores posteriores: el cambio no se confirmó en los nodos.'));
+      }
+      changesHost.appendChild(card);
+    });
+    var visibleChanges = changes.filter(function(c){ return !c.id || !savedIds[String(c.id)]; });
+    if (!visibleChanges.length && !(checkpoints || []).length) {
+      changesHost.appendChild(el('div', 'stats-empty', 'No hay sugerencias registradas para este escenario.'));
+      return;
+    }
+    visibleChanges.forEach(function(c){
+      var card = el('div', 'stats-change');
+      card.style.borderLeftColor = colorFor(c.type);
+
+      var head = el('div', 'stats-change-head');
+      head.appendChild(el('strong', null, labelForType(c.type)));
+      head.appendChild(el('span', 'stats-change-round',
+        c.pre_run ? 'incorporada en r0' : (c.round === null || c.round === undefined ? 'sin ronda' : 'aplicada tras r' + c.round)));
+      card.appendChild(head);
+      card.appendChild(el('small', 'stats-change-status', c.pre_run
+        ? 'Aceptada en el borrador · aplicada al iniciar esta corrida'
+        : (c.partial ? 'Aplicada parcialmente · revisar nodos' : 'Confirmada y ejecutada')));
+
+      if (!isBareDetail(c.detail, c.type)) {
+        card.appendChild(el('div', 'stats-change-detail', c.detail));
+      }
+
+      if (c.pre_run) {
+        card.appendChild(el('div', 'stats-empty',
+          metricData.some(function(item){ return item.baseline && item.baseline.points.length; })
+            ? 'La curva discontinua corresponde a la corrida original; la diferencia entre corridas es observada y no prueba causalidad.'
+            : 'Esta corrida ya empezó con el cambio aplicado. No se pudieron cargar métricas comparables de la corrida de origen.'));
+      } else if (c.round !== null && c.round !== undefined && metricData.length) {
+        var kpis = el('div', 'stats-kpis');
+        metricData.forEach(function(item){
+          if (!item.points.length) return;
+          var comparison = comparisonAround(item, c);
+          if (!comparison) return;
+          var before = comparison.before;
+          var after = comparison.after;
+          if (before === null && after === null) return;
+          var delta = (before === null || after === null) ? null : after - before;
+          var cell = el('div', 'stats-kpi');
+          cell.appendChild(el('span', null, metricLabel(item.name)));
+          cell.appendChild(el('strong', null, fmtValue(before, item.meta) + ' → ' + fmtValue(after, item.meta)));
+          cell.appendChild(el('small', deltaClass(delta, item.meta),
+            delta === null ? 'faltan rondas para comparar ambos tramos'
+              : fmtDelta(delta, item.meta) + ' · variación observada · antes ' +
+                (comparison.beforeRange || 'sin datos') + ' · después ' + (comparison.afterRange || 'sin datos')));
+          kpis.appendChild(cell);
+        });
+        if (kpis.childNodes.length) card.appendChild(kpis);
+        else card.appendChild(el('div', 'stats-empty', 'Aún no hay suficientes rondas medidas antes y después para comparar este cambio.'));
+      } else if (c.round === null || c.round === undefined) {
+        card.appendChild(el('div', 'stats-empty', 'La auditoría no guardó la ronda de ejecución; no se puede ubicar este cambio en la curva.'));
+      }
+      changesHost.appendChild(card);
+    });
+  }
+
+  function renderNoScenario() {
+    lastRender = null;
+    layout.classList.add('stats-layout--collapsed');
+    document.getElementById('stats-status').className = 'stats-status stats-status--muted';
+    document.getElementById('stats-status').textContent = 'Sin estado';
+    document.getElementById('stats-scenario').textContent = 'Sin escenario seleccionado';
+    document.getElementById('stats-meta-pills').textContent = '';
+    verdictHost.textContent = '';
+    verdictHost.appendChild(el('strong', null, 'Resumen de impacto'));
+    verdictHost.appendChild(el('p', null, 'Abre un escenario para ver las intervenciones registradas y las métricas de cada ronda.'));
+    chartsHost.textContent = '';
+    chartsHost.appendChild(el('div', 'stats-empty', 'Sin escenario seleccionado.'));
+    changesHost.textContent = '';
+    changesHost.appendChild(el('div', 'stats-empty', 'Sin escenario seleccionado.'));
+    legendHost.textContent = '';
+    summaryHost.textContent = '';
+    document.getElementById('stats-rounds').textContent = '';
+    document.getElementById('stats-change-count').textContent = '';
+    reopenBtn.hidden = true;
+    hideBtn.hidden = true;
+  }
+
+  function renderError(err) {
+    lastRender = null;
+    verdictHost.textContent = '';
+    verdictHost.appendChild(el('strong', null, 'Resumen de impacto'));
+    verdictHost.appendChild(el('p', null, 'No se pudo cargar el impacto del agente.'));
+    chartsHost.textContent = '';
+    chartsHost.appendChild(el('div', 'stats-empty', 'No se pudieron cargar las métricas (' + err.message + ').'));
+    changesHost.textContent = '';
+    changesHost.appendChild(el('div', 'stats-empty', 'No se pudieron cargar los cambios.'));
+    var retry = el('button', 'stats-btn', 'Reintentar');
+    retry.type = 'button';
+    retry.addEventListener('click', load);
+    changesHost.appendChild(retry);
+  }
+
+  function load() {
+    if (!scenario) {
+      renderNoScenario();
+      return;
+    }
+    verdictHost.textContent = '';
+    verdictHost.appendChild(el('strong', null, 'Resumen de impacto'));
+    verdictHost.appendChild(el('p', null, 'Cargando…'));
+    chartsHost.textContent = '';
+    chartsHost.appendChild(el('div', 'stats-empty', 'Cargando…'));
+    changesHost.textContent = '';
+    changesHost.appendChild(el('div', 'stats-empty', 'Cargando…'));
+    legendHost.textContent = '';
+    summaryHost.textContent = '';
+
+    Promise.all([
+      getJSON(summaryUrl()),
+      getJSON(auditEventsUrl()).catch(function(){ return {events: []}; }),
+      getJSON(actionCheckpointsUrl()).catch(function(){ return {actions: []}; }),
+      getJSON(operatorUrl()).catch(function(){ return {changes: []}; })
+    ]).then(function(res){
+      var summary = res[0] || {};
+      var meta = summary.scenario || {};
+      var entries = summary.metrics || {};
+      var events = (res[1] && res[1].events) || [];
+      var checkpoints = (res[2] && res[2].actions) || [];
+      var operator = (res[3] && res[3].changes) || [];
+
+      renderScenario(meta);
+
+      var metricPriority = {f1_macro: 0, precision_macro: 1, recall_macro: 2, accuracy: 3, loss: 4};
+      var names = Object.keys(entries)
+        .filter(function(name){ return entries[name] && num(entries[name].rounds_with_data) !== 0; })
+        .sort(function(a, b){
+          var pa = metricPriority[a] === undefined ? 99 : metricPriority[a];
+          var pb = metricPriority[b] === undefined ? 99 : metricPriority[b];
+          return pa === pb ? a.localeCompare(b) : pa - pb;
+        })
+        .slice(0, MAX_METRICS);
+
+      var seriesRequests = names.map(function(name){
+        return getJSON(seriesUrl(name)).catch(function(){ return null; });
+      });
+      return Promise.all(seriesRequests).then(function(seriesList){
+        var seriesByName = {};
+        names.forEach(function(name, i){ seriesByName[name] = seriesList[i]; });
+        return loadParentComparison(meta, names).then(function(comparison){
+          return {meta: meta, entries: entries, names: names, seriesByName: seriesByName,
+            events: events, operator: operator, checkpoints: checkpoints, comparison: comparison};
+        });
+      });
+    }).then(function(pack){
+      var changes = changeList(pack.events, pack.operator);
+      var inheritedChange = draftIntervention(pack.meta);
+      if (inheritedChange) changes.unshift(inheritedChange);
+
+      var totalRounds = num(pack.meta.rounds_total);
+      var metricData = pack.names.map(function(name){
+        var entry = pack.entries[name] || {};
+        var series = pack.seriesByName[name];
+        var metricMeta = {};
+        Object.keys(entry).forEach(function(key){ metricMeta[key] = entry[key]; });
+        if (series && series.meta) {
+          Object.keys(series.meta).forEach(function(key){ metricMeta[key] = series.meta[key]; });
+        }
+        var points = [];
+        if (series && Array.isArray(series.series)) {
+          points = series.series
+            .filter(function(p){
+              return p.scope === 'global' && num(p.round) !== null && num(p.value) !== null;
+            })
+            .map(function(p){ return {round: Number(p.round), value: Number(p.value)}; })
+            .sort(function(a, b){ return a.round - b.round; });
+        }
+        return {name: name, entry: entry, meta: metricMeta, points: points,
+          baseline: pack.comparison && pack.comparison.metrics[name] || null};
+      }).filter(function(item){
+        return Object.keys(item.entry).length > 0;
+      });
+
+      if (totalRounds === null) {
+        metricData.forEach(function(item){
+          if (!item.points.length) return;
+          var lastRound = item.points[item.points.length - 1].round;
+          if (totalRounds === null || lastRound > totalRounds) totalRounds = lastRound;
+        });
+      }
+
+      renderAll(pack.meta, metricData, changes, totalRounds, pack.checkpoints, pack.comparison);
+    }).catch(renderError);
+  }
+
+  // Estado renderizado: permite re-pintar con los tokens del tema activo
+  // sin volver a pedir datos al servidor.
+  var lastRender = null;
+
+  function renderAll(meta, metricData, changes, totalRounds, checkpoints, comparison) {
+    meta = meta || {};
+    lastRender = {meta: meta, metricData: metricData, changes: changes, totalRounds: totalRounds,
+      checkpoints: checkpoints || [], comparison: comparison || null};
+
+    // Recalcular con los tokens del tema actual (claro/oscuro).
+    T = readTokens();
+    assignTypeColors(changes);
+
+    var completed = num(meta.rounds_completed);
+    var roundsLabel = '';
+    if (completed !== null || totalRounds !== null) {
+      roundsLabel = 'Rondas ' + (completed !== null ? completed : '—') +
+        ' / ' + (totalRounds !== null ? totalRounds : '—');
+    }
+    document.getElementById('stats-rounds').textContent = roundsLabel;
+    var actionCount = (checkpoints || []).length || changes.length;
+    document.getElementById('stats-change-count').textContent = actionCount
+      ? actionCount + (actionCount === 1 ? ' acción' : ' acciones') : '';
+
+    renderVerdict(changes, checkpoints);
+    renderSummary(changes, metricData, lastRender.comparison);
+
+    chartsHost.textContent = '';
+    metricData.forEach(function(item){
+      if (item.points.length) drawChart(chartsHost, item, changes);
+    });
+    if (!chartsHost.childNodes.length) {
+      chartsHost.appendChild(el('div', 'stats-empty', 'No hay métricas por ronda para este escenario.'));
+    }
+
+    renderLegend(changes, metricData, lastRender.comparison);
+    renderChanges(changes, metricData, totalRounds, checkpoints);
+  }
+
+  // Re-lee los tokens y re-pinta cuando cambia el modo oscuro de la ventana.
+  function refreshTheme() {
+    T = readTokens();
+    if (!lastRender) return;
+    renderAll(lastRender.meta, lastRender.metricData, lastRender.changes, lastRender.totalRounds,
+      lastRender.checkpoints, lastRender.comparison);
+  }
+
+  function onThemeMutation() {
+    // Esperar a que el CSS nuevo se aplique antes de leer los tokens.
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(refreshTheme);
+    else refreshTheme();
+  }
+
+  if (window.MutationObserver) {
+    new MutationObserver(onThemeMutation).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'data-bs-theme', 'class', 'style']
+    });
+  }
+  if (window.matchMedia) {
+    var media = window.matchMedia('(prefers-color-scheme: dark)');
+    if (media && media.addEventListener) media.addEventListener('change', refreshTheme);
+    else if (media && media.addListener) media.addListener(refreshTheme);
+  }
+  // Eventos propios de temas NEBULA (si algún componente los emite).
+  window.addEventListener('nebula-theme-change', refreshTheme);
+  window.addEventListener('storage', function(e){
+    if (e && (e.key === 'theme' || e.key === 'nb-theme' || e.key === 'data-theme')) refreshTheme();
+  });
+
+  function boot() {
+    load();
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();
+</script>
 {% endblock %}
+{% block footer %}{% endblock %}

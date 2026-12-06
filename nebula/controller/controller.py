@@ -533,6 +533,12 @@ async def run_scenario(
     except ValueError as e:
         logging.warning("Scenario rejected: %s", e)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+    except Exception as e:
+        logging.exception("Failed to initialize scenario for user %s", user)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Scenario initialization failed",
+        ) from e
 
     await update_scenario(
         scenario_name=scenarioManagement.scenario_name,
@@ -845,7 +851,7 @@ async def list_nodes_by_scenario_name(
 
 
 def _mark_scenario_completed_if_done(scenario_name: str) -> None:
-    """Flip a scenario to ``completed`` once every node reached its rounds.
+    """Flip a scenario to ``completed`` once the federation reached its last round.
 
     Called after each node update and when a node reports ``done`` so the
     transition never depends on the dashboard list being opened. Never raises.

@@ -53,24 +53,37 @@ def _audit(tmp, scenario="demo"):
     return [json.loads(l) for l in open(path)]
 
 
-def test_pause_fires_once_per_suggestion_set():
+def _mock_operator(monkeypatch):
+    from nebula.frontend import smac_chat
+
+    calls = []
+
+    def fake(config_dir, scenario, target, action, params, **kwargs):
+        calls.append((scenario, target, action, params))
+        return {"ok": True, "nodes_ok": ["0", "1"], "nodes_missing": [], "nodes_failed": []}
+
+    monkeypatch.setattr(smac_chat, "execute_operator_action", fake)
+    return calls
+
+
+def test_pause_fires_once_per_suggestion_set(monkeypatch):
+    calls = _mock_operator(monkeypatch)
     with tempfile.TemporaryDirectory() as tmp:
         deps = _deps(tmp)
         state = _state_with_suggestion()
         assert maybe_auto_pause(deps, "demo", state) is True
-        cmds = _commands(tmp)
-        assert len(cmds) == 1 and cmds[0]["action"] == "pause"
-        assert cmds[0]["target"] == "all" and cmds[0]["params"] == {"paused": True}
+        assert calls == [("demo", "all", "pause", {"paused": True})]
         events = [l["event"] for l in _audit(tmp)]
         assert events == ["auto_paused"]
         assert state["auto_paused"]["active"] is True
         # segundo poll: sin duplicados
         assert maybe_auto_pause(deps, "demo", state) is False
-        assert len(_commands(tmp)) == 1
+        assert len(calls) == 1
         assert [l["event"] for l in _audit(tmp)] == ["auto_paused"]
 
 
-def test_no_suggestions_no_pause_and_cleared_resumes():
+def test_cleared_suggestion_does_not_resume_without_operator_decision(monkeypatch):
+    calls = _mock_operator(monkeypatch)
     with tempfile.TemporaryDirectory() as tmp:
         deps = _deps(tmp)
         state = {"scenario": "demo", "status": "running",
@@ -78,17 +91,23 @@ def test_no_suggestions_no_pause_and_cleared_resumes():
                  "suggestions": [], "architecture": {"suggestions": []}}
         assert maybe_auto_pause(deps, "demo", state) is False
         assert _commands(tmp) == [] and _audit(tmp) == []
-        # marcador activo + sugerencias liquidadas → reanuda solo
+        # La sugerencia puede desaparecer del snapshot; no reanuda sola.
         from nebula.frontend.smac_chat import audit_event
 
         audit_event(tmp, "demo", "smac-auto-pause", "auto_paused", {"suggestions": ["x"]})
-        assert maybe_auto_pause(deps, "demo", state) is True
-        cmds = _commands(tmp)
-        assert len(cmds) == 1 and cmds[0]["params"] == {"paused": False}
+        assert maybe_auto_pause(deps, "demo", state) is False
+        assert state["auto_paused"]["active"] is True
+        assert calls == []
+        assert [l["event"] for l in _audit(tmp)][-1] == "auto_paused"
+        # Solo una decisión explícita envía la reanudación.
+        from nebula.frontend.smac_api import clear_auto_pause
+        assert clear_auto_pause(deps, "demo", "operator decision") is True
+        assert calls == [("demo", "all", "pause", {"paused": False})]
         assert [l["event"] for l in _audit(tmp)][-1] == "auto_resumed"
 
 
-def test_manually_paused_nodes_are_untouched():
+def test_manually_paused_nodes_are_untouched(monkeypatch):
+    calls = _mock_operator(monkeypatch)
     with tempfile.TemporaryDirectory() as tmp:
         deps = _deps(tmp)
         state = {"scenario": "demo", "status": "running",
@@ -96,11 +115,12 @@ def test_manually_paused_nodes_are_untouched():
                  "suggestions": [{"title": "Cambiar FedAvg → Krum"}],
                  "architecture": {"suggestions": []}}
         assert maybe_auto_pause(deps, "demo", state) is False
-        assert _commands(tmp) == [] and _audit(tmp) == []
+        assert calls == [] and _audit(tmp) == []
         assert clear_auto_pause(deps, "demo", "manual") is False
 
 
-def test_decision_resumes_after_accept_and_reject():
+def test_decision_resumes_after_accept_and_reject(monkeypatch):
+    calls = _mock_operator(monkeypatch)
     from nebula.frontend import smac_chat
     from nebula.frontend import smac_api
 
@@ -127,26 +147,27 @@ def test_decision_resumes_after_accept_and_reject():
             assert st2 == 200 and out2["ok"] is False
         finally:
             smac_api.execute_action = real
-        params = [c["params"] for c in _commands(tmp)]
+        params = [c[3] for c in calls]
         assert params.count({"paused": True}) == 2
-        # aceptar consume el marcador y reanuda; al rechazar ya no hay marcador
+        # aceptar y rechazar son decisiones explícitas que confirman reanudación
         assert params.count({"paused": False}) == 2
         events = [l["event"] for l in _audit(tmp)]
         assert events.count("auto_resumed") == 2
     smac_chat._pending_actions.clear()
 
 
-def test_manual_resume_override_and_rbac():
+def test_manual_resume_override_and_rbac(monkeypatch):
+    calls = _mock_operator(monkeypatch)
     from nebula.frontend.smac_chat import audit_event
 
     with tempfile.TemporaryDirectory() as tmp:
         deps = _deps(tmp)
         st, out = asyncio.run(handle_resume(deps, _admin(), "demo"))
-        assert st == 200 and out == {"ok": True, "resumed": False}
+        assert st == 200 and out["ok"] is False and out["resumed"] is False
         audit_event(tmp, "demo", "smac-auto-pause", "auto_paused", {"suggestions": ["x"]})
         st2, out2 = asyncio.run(handle_resume(deps, _admin(), "demo"))
         assert st2 == 200 and out2["resumed"] is True
-        assert _commands(tmp)[-1]["params"] == {"paused": False}
+        assert calls[-1][3] == {"paused": False}
         st3, _ = asyncio.run(handle_resume(deps, {"user": "v", "role": "guest"}, "demo"))
         assert st3 == 403
         st4, _ = asyncio.run(handle_resume(deps, _admin(), ""))

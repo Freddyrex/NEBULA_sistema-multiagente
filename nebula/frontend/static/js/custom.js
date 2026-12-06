@@ -23,9 +23,11 @@
 
     document.addEventListener('DOMContentLoaded', function() {
         const copyright = document.getElementById("copyright");
-        var date = new Date();
-        var year = date.getFullYear();
-        copyright.innerHTML = `<p>© ${year} NEBULA. All rights reserved. (AGPL-3.0)</p>`;
+        if (copyright) {
+            var date = new Date();
+            var year = date.getFullYear();
+            copyright.innerHTML = `<p>© ${year} NEBULA. All rights reserved. (AGPL-3.0)</p>`;
+        }
     });
 
     on('click', '.mobile-nav-toggle', function(e) {

@@ -181,7 +181,13 @@ def _guard_new_simulation(deps: SmacDeps, scenario: str, params: dict) -> tuple[
             return False, "rechazado por el backend: changes inválido"
         guard_params = {"change": first, "cost": (params or {}).get("cost")}
         measured, topology = _cost_guard_context(deps, scenario)
-        ok, reason, _cost = validate_for_backend(guard_params, measured, topology, thresholds)
+        ok, reason, _cost = validate_for_backend(
+            guard_params,
+            measured,
+            topology,
+            thresholds,
+            allow_unknown_batch_experiment=(first.get("kind") in ("batch", "batch_size")),
+        )
         if not ok:
             return False, reason
         # Draft-level validation (parent exists, whitelist, lineage buildable).
@@ -193,6 +199,127 @@ def _guard_new_simulation(deps: SmacDeps, scenario: str, params: dict) -> tuple[
         return True, reason
     except Exception as e:
         return False, f"error del guard: {e}"
+
+
+def _normalize_action_proposal(action: dict, scenario: str) -> dict:
+    """Canonicalize model-produced draft actions and route batch rebuilds.
+
+    Batch size cannot be hot-swapped because each node's dataloader is already
+    constructed. Turn that suggestion into a new-run draft instead of accepting
+    an action that is guaranteed to fail and strand the parent in auto-pause.
+    """
+    normalized = dict(action) if isinstance(action, dict) else {}
+    params = normalized.get("params")
+    params = dict(params) if isinstance(params, dict) else {}
+    kind = normalized.get("kind")
+    change = params.get("change")
+
+    if kind == "propose_architecture_change" and isinstance(change, dict):
+        if change.get("kind") in ("batch", "batch_size"):
+            change = dict(change)
+            change["kind"] = "batch"
+            normalized["kind"] = "propose_new_simulation"
+            params = {
+                "parent": params.get("parent") or scenario,
+                "changes": change,
+                "cost": params.get("cost"),
+                "explanation": params.get("explanation"),
+            }
+            normalized["description"] = (
+                str(normalized.get("description") or "Cambio de batch_size")
+                + " (requiere nueva ejecución para reconstruir el dataloader)"
+            )
+
+    if normalized.get("kind") == "propose_new_simulation":
+        params.setdefault("parent", scenario)
+        changes = params.get("changes")
+        if not isinstance(changes, dict):
+            if isinstance(changes, list):
+                entries = [entry for entry in changes if isinstance(entry, dict)]
+                if len(entries) == 1:
+                    changes = entries[0]
+                elif entries:
+                    changes = {
+                        str(entry.get("kind") or f"change_{index}"): entry
+                        for index, entry in enumerate(entries)
+                    }
+            elif isinstance(params.get("change"), dict):
+                changes = params["change"]
+            if isinstance(changes, dict):
+                params["changes"] = changes
+        if isinstance(changes, dict):
+            changes = dict(changes)
+            if changes.get("kind") == "batch_size":
+                changes["kind"] = "batch"
+            for key in ("batch_size",):
+                nested = changes.get(key)
+                if isinstance(nested, dict):
+                    changes[key] = {**nested, "kind": "batch"}
+            params["changes"] = changes
+    normalized["params"] = params
+    return normalized
+
+
+def _filter_action_proposals(actions: list[dict], deps: SmacDeps, scenario: str) -> tuple[list[dict], list[str]]:
+    """Normalize then apply backend cost/structure guards before showing Accept."""
+    accepted: list[dict] = []
+    rejected: list[str] = []
+    for raw in actions or []:
+        action = _normalize_action_proposal(raw, scenario)
+        kind, params = action.get("kind"), action.get("params") or {}
+        if kind == "propose_new_simulation":
+            params = _attach_batch_resume_checkpoint(deps, scenario, params)
+            action["params"] = params
+        if kind == "propose_architecture_change":
+            ok, reason = _guard_architecture_change(deps, scenario, params)
+        elif kind == "propose_new_simulation":
+            ok, reason = _guard_new_simulation(deps, scenario, params)
+        else:
+            ok, reason = True, ""
+        if ok:
+            accepted.append(action)
+        else:
+            rejected.append(str(reason or "propuesta inválida"))
+            audit_event(deps.log_dir, scenario, "smac-guard", "action_rejected",
+                        {"kind": kind, "params": params, "reason": reason,
+                         "guard": "cost-model"})
+    return accepted, rejected
+
+
+def _attach_batch_resume_checkpoint(deps: SmacDeps, scenario: str, params: dict) -> dict:
+    """Resume batch-size drafts from the latest all-node checkpoint when valid."""
+    out = dict(params or {})
+    try:
+        from nebula.frontend.smac_chat import _iter_draft_changes, _validate_resume
+
+        batch_size = next(
+            (change.get("batch_size") for kind, change in _iter_draft_changes(out.get("changes") or {})
+             if kind in ("batch", "batch_size")),
+            None,
+        )
+        if batch_size is None:
+            return out
+        round_no = _rounds_completed_now(deps.log_dir, deps.databases_dir, scenario)
+        out["round_no"] = round_no
+        if round_no is None or round_no <= 0:
+            out["resume_notice"] = "No hay una ronda completada disponible para reanudar; la nueva ejecución empezará desde cero."
+            return out
+        ok, reason, _child = _validate_resume(
+            deps.config_dir,
+            {"parent": scenario, "checkpoint_round": round_no,
+             "changes": {"batch_size": int(batch_size)}},
+        )
+        if ok:
+            out["resume_from"] = {"scenario": scenario, "checkpoint_round": round_no}
+            out["resume_notice"] = f"Continuará desde la ronda {round_no}: checkpoint válido en todos los nodos."
+        else:
+            out["resume_notice"] = (
+                f"No se pudo reanudar desde la ronda {round_no} ({reason}); "
+                "la nueva ejecución empezará desde cero."
+            )
+    except Exception as exc:
+        out["resume_notice"] = f"No se pudo validar un checkpoint; la nueva ejecución empezará desde cero ({exc})."
+    return out
 
 
 @dataclass
@@ -343,17 +470,17 @@ def _suggestion_ids(state: dict) -> tuple[list[str], list[str]]:
 def maybe_auto_pause(deps: SmacDeps, scenario: str, state: dict) -> bool:
     """Pause the simulation while adaptive suggestions are pending (Sprint 7+).
 
-    Fires once per suggestion set: issues operator pause(all) + audits
-    auto_paused. If the marker is active but suggestions cleared, resumes
-    instead. Manual pauses are never touched (no marker, no resume).
+    Fires once per suggestion set and audits ``auto_paused`` only after every
+    participant acknowledges the pause. Once paused, the marker remains active
+    until an explicit accept, reject, or resume action; a transiently missing
+    suggestion never resumes training on its own.
     Fase 1: honours ``adaptive_agent.pause_on_suggestion`` — an old scenario
     without the key (or with it off) never auto-pauses.
     Returns True when the state flag changed. Never raises.
     """
     try:
-        from nebula.core.operatorbus import issue_operator_command
         from nebula.frontend.exec_interpreter import adaptive_flags
-        from nebula.frontend.smac_chat import audit_event, auto_pause_status
+        from nebula.frontend.smac_chat import audit_event, auto_pause_status, execute_operator_action
 
         titles = _suggestion_titles(state)
         status = auto_pause_status(deps.log_dir, scenario)
@@ -370,18 +497,40 @@ def maybe_auto_pause(deps: SmacDeps, scenario: str, state: dict) -> bool:
         if titles and running and any_running and not status.get("active"):
             sids, fids = _suggestion_ids(state)
             rnd = state.get("round")
-            issue_operator_command(deps.config_dir, scenario, "all", "pause", {"paused": True})
+            result = execute_operator_action(
+                deps.config_dir, scenario, "all", "pause", {"paused": True}
+            )
+            if not result.get("ok"):
+                audit_event(deps.log_dir, scenario, "smac-auto-pause", "auto_pause_failed",
+                            {"suggestions": titles[:5], "round": rnd,
+                             "nodes_ok": result.get("nodes_ok", []),
+                             "nodes_missing": result.get("nodes_missing", []),
+                             "nodes_failed": result.get("nodes_failed", []),
+                             "detail": result.get("detail", "No se confirmó la pausa en todos los nodos")})
+                state["auto_paused"] = {
+                    "active": False, "failed": True,
+                    "reason": "no se confirmó la pausa en todos los nodos",
+                    "detail": result.get("detail", ""),
+                    "nodes_ok": result.get("nodes_ok", []),
+                    "nodes_missing": result.get("nodes_missing", []),
+                    "nodes_failed": result.get("nodes_failed", []),
+                }
+                return True
             audit_event(deps.log_dir, scenario, "smac-auto-pause", "auto_paused",
                         {"suggestions": titles[:5],
                          "suggestion_ids": sids[:20], "finding_ids": fids[:20],
                          "round": rnd,
+                         "nodes_ok": result.get("nodes_ok", []),
                          "reason": f"{len(titles)} sugerencia(s) pendiente(s): {'; '.join(titles[:2])}"})
             state["auto_paused"] = {"active": True, "reason": "sugerencias pendientes",
                                     "suggestions": titles[:5], "suggestion_ids": sids[:20],
                                     "finding_ids": fids[:20], "round": rnd}
             return True
-        if status.get("active") and not titles:
-            return clear_auto_pause(deps, scenario, "suggestions cleared")
+        if status.get("active"):
+            # Suggestions can disappear from a transient panel snapshot. Keep
+            # the training paused until the operator explicitly decides.
+            state["auto_paused"] = status
+            return False
         state["auto_paused"] = status
         return False
     except Exception:
@@ -389,21 +538,68 @@ def maybe_auto_pause(deps: SmacDeps, scenario: str, state: dict) -> bool:
 
 
 def clear_auto_pause(deps: SmacDeps, scenario: str, why: str) -> bool:
-    """Resume after an auto-pause (Sprint 7+). No-op without our marker.
+    """Resume after an explicit operator decision and confirmed node replies.
 
-    Never resumes manual pauses and never raises.
+    The pause marker is retained when a node misses the resume command. Manual
+    pauses are never touched. Never raises.
     """
     try:
-        from nebula.core.operatorbus import issue_operator_command
-        from nebula.frontend.smac_chat import audit_event, auto_pause_status
+        from nebula.frontend.smac_chat import audit_event, auto_pause_status, execute_operator_action
 
         if not auto_pause_status(deps.log_dir, scenario).get("active"):
             return False
-        issue_operator_command(deps.config_dir, scenario, "all", "pause", {"paused": False})
-        audit_event(deps.log_dir, scenario, "smac-auto-pause", "auto_resumed", {"why": why})
+        result = execute_operator_action(
+            deps.config_dir, scenario, "all", "pause", {"paused": False}
+        )
+        if not result.get("ok"):
+            audit_event(deps.log_dir, scenario, "smac-auto-pause", "auto_resume_failed",
+                        {"why": why, "nodes_ok": result.get("nodes_ok", []),
+                         "nodes_missing": result.get("nodes_missing", []),
+                         "nodes_failed": result.get("nodes_failed", []),
+                         "detail": result.get("detail", "No se confirmó la reanudación en todos los nodos")})
+            return False
+        audit_event(deps.log_dir, scenario, "smac-auto-pause", "auto_resumed",
+                    {"why": why, "nodes_ok": result.get("nodes_ok", [])})
         return True
     except Exception:
         return False
+
+
+def _ensure_confirmed_pause(deps: SmacDeps, scenario: str, username: str, why: str) -> tuple[bool, str]:
+    """Before a live architecture change, require pause acknowledgements.
+
+    This is a final gate at confirmation time: even if the panel poll that
+    normally pauses on a suggestion was missed, the change is not executed
+    while the training nodes are still running.
+    """
+    try:
+        from nebula.frontend.exec_interpreter import adaptive_flags
+        from nebula.frontend.smac_chat import audit_event, auto_pause_status, execute_operator_action
+
+        if not adaptive_flags(deps.config_dir, scenario).get("pause_on_suggestion", False):
+            return True, ""
+        if auto_pause_status(deps.log_dir, scenario).get("active"):
+            return True, ""
+        panel = get_panel_state(deps, scenario, username, use_cache=False)
+        if str(panel.get("status", "")).lower() != "running":
+            return True, ""
+
+        paused = execute_operator_action(deps.config_dir, scenario, "all", "pause", {"paused": True})
+        if paused.get("ok"):
+            audit_event(deps.log_dir, scenario, "smac-auto-pause", "auto_paused",
+                        {"round": panel.get("round"), "reason": why,
+                         "nodes_ok": paused.get("nodes_ok", [])})
+            return True, ""
+
+        detail = paused.get("detail") or "No todos los nodos confirmaron la pausa."
+        audit_event(deps.log_dir, scenario, "smac-auto-pause", "auto_pause_failed",
+                    {"round": panel.get("round"), "reason": why,
+                     "nodes_ok": paused.get("nodes_ok", []),
+                     "nodes_missing": paused.get("nodes_missing", []),
+                     "nodes_failed": paused.get("nodes_failed", []), "detail": detail})
+        return False, detail
+    except Exception as e:
+        return False, f"No se pudo confirmar la pausa antes del cambio: {e}"
 
 
 async def handle_resume(deps: SmacDeps, session: dict, scenario: str) -> tuple[int, dict]:
@@ -418,7 +614,12 @@ async def handle_resume(deps: SmacDeps, session: dict, scenario: str) -> tuple[i
     _ = role
     resumed = clear_auto_pause(deps, scenario, "manual resume")
     audit_event(deps.log_dir, scenario, username, "auto_resumed_manual", {"resumed": resumed})
-    return 200, {"ok": True, "resumed": resumed}
+    return 200, {
+        "ok": resumed,
+        "resumed": resumed,
+        "detail": "La reanudación se confirmó en todos los nodos." if resumed
+        else "La reanudación no quedó confirmada en todos los nodos; el escenario sigue pausado.",
+    }
 
 
 def _new_request_id(provided: str | None) -> str:
@@ -481,10 +682,19 @@ def _register_crew_proposal(
     from nebula.frontend.agentic_context import crew_result_payload, decision_reply
 
     actions: list[dict] = []
+    reply = decision_reply(result, "es" if spanish else "en")
     try:
         if result.actionable and result.proposal:
-            registered = register_pending_actions([result.proposal], scenario, username)
+            proposals, rejected = _filter_action_proposals([result.proposal], deps, scenario)
+            registered = register_pending_actions(proposals, scenario, username)
             actions = registered or []
+            if rejected:
+                reply = decision_reply(result, "es" if spanish else "en")
+                reply += ("\n\n" if reply else "") + (
+                    "No ofrecí el cambio porque el backend lo rechazó: " + "; ".join(rejected) + "."
+                )
+            else:
+                reply = decision_reply(result, "es" if spanish else "en")
             if registered:
                 audit_event(
                     deps.log_dir,
@@ -502,7 +712,7 @@ def _register_crew_proposal(
                 )
     except Exception as e:
         logging.warning(f"SMAC crew | cannot register proposal ({scenario}): {e}")
-    return actions, decision_reply(result, "es" if spanish else "en")
+    return actions, reply
 
 
 def _llm_navigate_actions(
@@ -906,7 +1116,8 @@ async def handle_ask(
             "degraded": True,
         }
     record_metric("ask_gemini_ok")
-    actions = register_pending_actions(answer.get("actions", []), scenario, username)
+    proposals, rejected = _filter_action_proposals(answer.get("actions", []), deps, scenario)
+    actions = register_pending_actions(proposals, scenario, username)
     record_metric("actions_proposed", len(actions))
     # LLM-comprehended navigation: the model picks a destination KEY and the
     # backend resolves it to an internal URL (the LLM never writes URLs).
@@ -914,6 +1125,11 @@ async def handle_ask(
     nav_actions = _llm_navigate_actions(answer, deps.pages, scenario, allowed_scenarios)
     actions = [*actions, *nav_actions]
     reply = answer.get("reply", "")
+    if rejected:
+        reply = (str(reply).rstrip() + "\n\n" if reply else "") + (
+            "No ofrecí una o más acciones porque el backend las rechazó: "
+            + "; ".join(rejected) + "."
+        )
     if not nav_actions:
         # Deterministic fallback (also covers the degraded path above).
         actions, reply = _with_nav_fallback(
@@ -994,6 +1210,12 @@ def handle_propose(
         return 403, {"error": str(e)}
     if kind not in ACTION_KINDS or not scenario:
         return 400, {"error": "A valid 'kind' and 'scenario' are required"}
+    normalized = _normalize_action_proposal(
+        {"kind": kind, "params": params or {}, "description": description or kind}, scenario
+    )
+    kind, params = normalized["kind"], normalized["params"]
+    if kind == "propose_new_simulation":
+        params = _attach_batch_resume_checkpoint(deps, scenario, params)
     if kind == "stop_scenario" and role != ROLE_ADMIN:
         return 403, {"error": "stop_scenario requires the admin role"}
     if kind == "rollback_action" and role != ROLE_ADMIN:
@@ -1054,6 +1276,7 @@ def handle_propose(
             "id": registered[0]["id"],
             "kind": kind,
             "params": params,
+            "description": description or kind,
             "round": _rounds_completed_now(deps.log_dir, deps.databases_dir, scenario),
         },
     )
@@ -1062,6 +1285,19 @@ def handle_propose(
 
 async def _execute_record(deps: SmacDeps, record: dict) -> dict:
     """Execute a validated pending record and audit the outcome."""
+    # Final gate at execution time protects routes which did not pass through
+    # the chat proposal normalizer and catches stale costs before mutation.
+    if record.get("kind") == "propose_architecture_change":
+        ok, reason = _guard_architecture_change(deps, record["scenario"], record.get("params") or {})
+        if not ok:
+            return {"ok": False, "detail": reason}
+    elif record.get("kind") == "propose_new_simulation":
+        ok, reason = _guard_new_simulation(deps, record["scenario"], record.get("params") or {})
+        if not ok:
+            return {"ok": False, "detail": reason}
+    # Freeze the measured baseline before the mutation so the saved checkpoint
+    # cannot accidentally use values read after an action has run.
+    projected, baseline = _projection_for(deps, record)
     # Fase B: capturar el snapshot pre-cambio (estado para revertir) ANTES de
     # ejecutar, para acciones reversibles (agregador/pausa).
     _capture_snapshot(deps, record)
@@ -1076,17 +1312,21 @@ async def _execute_record(deps: SmacDeps, record: dict) -> dict:
     else:
         record_metric("actions_executed_fail")
     # Sprint 7: toda ejecución audita costo proyectado + baseline + resultado.
-    projected, baseline = _projection_for(deps, record)
     payload = {
         "id": record["id"],
         "kind": record["kind"],
         # Sprint 3: params (con trigger/previous/new de la sugerencia) y
         # ronda de ejecución: traza métrica→prev/new→resultado.
         "params": record.get("params", {}),
+        "description": record.get("description", ""),
         "round": _rounds_completed_now(deps.log_dir, deps.databases_dir, record["scenario"]),
         "projected_cost": projected,
         "baseline": baseline,
         "ok": result.get("ok"),
+        "partial": bool(result.get("partial")),
+        "nodes_ok": result.get("nodes_ok", []),
+        "nodes_missing": result.get("nodes_missing", []),
+        "nodes_failed": result.get("nodes_failed", []),
         "detail": str(result.get("detail", ""))[:AUDIT_TRUNC_CHARS],
     }
     # Fase 4: traza el linaje del borrador (id, padre, cambios).
@@ -1218,6 +1458,18 @@ async def handle_confirm(
             "detail": "Type the scenario name to confirm stopping it.",
             "needs_confirm_name": True,
         }
+    if record["kind"] in (
+        "select_aggregator", "propose_architecture_change", "propose_new_simulation"
+    ):
+        pause_ok, pause_detail = _ensure_confirmed_pause(
+            deps, record["scenario"], username, f"confirm:{action_id}"
+        )
+        if not pause_ok:
+            return 200, {
+                "ok": False,
+                "retryable": True,
+                "detail": "No ejecuté el cambio porque faltó confirmar la pausa en todos los nodos. " + pause_detail,
+            }
     pop_pending_action(action_id)
     record_metric("actions_confirmed")
     audit_event(deps.log_dir, record["scenario"], username, "action_confirmed", {"id": action_id})
@@ -1226,13 +1478,20 @@ async def handle_confirm(
     # salvo que el broadcast quede PARCIAL: entonces NO se reanuda en silencio
     # (se alerta y se pregunta). El marcador de auto-pausa queda activo.
     partial = bool(isinstance(result, dict) and result.get("partial"))
+    action_ok = bool(isinstance(result, dict) and result.get("ok"))
     # Fase 4: aceptar una nueva simulación NO reanuda la original (queda pausada,
     # intacta, con su checkpoint pre-cambio): el operador decide cuándo detenerla.
     new_sim = record.get("kind") == "propose_new_simulation" and bool(result.get("ok"))
-    if partial:
+    try:
+        from .smac_chat import auto_pause_status
+        was_auto_paused = bool(auto_pause_status(deps.log_dir, record["scenario"]).get("active"))
+    except Exception:
+        was_auto_paused = False
+    resume_result: bool | None = None
+    if partial or (not action_ok and was_auto_paused):
         try:
             audit_event(deps.log_dir, record["scenario"], username, "auto_resume_skipped",
-                        {"id": action_id, "reason": "partial change",
+                        {"id": action_id, "reason": "partial change" if partial else "action failed",
                          "nodes_missing": (result or {}).get("nodes_missing", []),
                          "nodes_failed": (result or {}).get("nodes_failed", [])})
         except Exception:
@@ -1246,17 +1505,26 @@ async def handle_confirm(
                          "parent": (result or {}).get("parent")})
         except Exception:
             pass
-    else:
+    elif was_auto_paused:
         try:
-            clear_auto_pause(deps, record["scenario"], f"confirm:{action_id}:executed")
+            resume_result = clear_auto_pause(deps, record["scenario"], f"confirm:{action_id}:executed")
         except Exception:
-            pass
+            resume_result = False
     out = dict(result) if isinstance(result, dict) else {"ok": bool(result)}
-    if partial:
-        out["partial"] = True
+    if was_auto_paused and (partial or not action_ok or resume_result is False):
+        out["resume_required"] = True
         out["auto_resumed"] = False
+        if partial:
+            out["partial"] = True
+            pause_detail = "cambio PARCIAL"
+        elif not action_ok:
+            pause_detail = "cambio no aplicado"
+        else:
+            pause_detail = "cambio aplicado, pero no se confirmó la reanudación"
         out["detail"] = (out.get("detail") or "") + \
-            " | cambio PARCIAL: la simulación sigue pausada; revisa y reanuda cuando quieras."
+            f" | {pause_detail}: la simulación sigue pausada; revisa el estado antes de reanudar."
+    elif resume_result is True:
+        out["auto_resumed"] = True
     elif new_sim:
         out["auto_resumed"] = False
     # Fase A: registrar en memoria de decisiones el resultado de lo aceptado y

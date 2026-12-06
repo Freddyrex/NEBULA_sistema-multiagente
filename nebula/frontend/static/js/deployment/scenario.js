@@ -90,12 +90,12 @@ const ScenarioManager = (function () {
             },
             mobility: window.MobilityManager.getMobilityConfig().enabled || false,
             network_simulation: window.MobilityManager.getMobilityConfig().network_simulation || false,
-            network_disconnection_level: window.MobilityManager.getMobilityConfig().network_disconnection_level || "leve",
+            network_disconnection_level: window.MobilityManager.getMobilityConfig().network_disconnection_level || "bajo",
             mobility_type: window.MobilityManager.getMobilityConfig().mobilityType || "random",
             radius_federation: window.MobilityManager.getMobilityConfig().radiusFederation || 1000,
             scheme_mobility: window.MobilityManager.getMobilityConfig().schemeMobility || "random",
             round_frequency: window.MobilityManager.getMobilityConfig().roundFrequency || 1,
-            mobile_participants_percent: window.MobilityManager.getMobilityConfig().mobileParticipantsPercent || 0.5,
+            mobile_participants_percent: window.MobilityManager.getMobilityConfig().mobileParticipantsPercent || 100,
             random_geo: window.MobilityManager.getMobilityConfig().randomGeo || false,
             latitude: window.MobilityManager.getMobilityConfig().location.latitude || 0,
             longitude: window.MobilityManager.getMobilityConfig().location.longitude || 0,
@@ -107,11 +107,11 @@ const ScenarioManager = (function () {
             sar_neighbor_policy: window.SaManager.getSaConfig().sar_neighbor_policy || "Distance",
             sar_training: window.SaManager.getSaConfig().sar_training || false,
             sar_training_policy: window.SaManager.getSaConfig().sar_training_policy || "Broad-Propagation Strategy",
-            random_topology_probability: document.getElementById("random-probability").value || 0.5,
+            random_topology_probability: (document.getElementById("random-probability")?.value) || 0.5,
             // --- Trustworthiness (CFL/DFL) ---
-            with_trustworthiness: document.getElementById("TrustworthinessSwitch").checked ? true : false,
+            with_trustworthiness: document.getElementById("TrustworthinessSwitch")?.checked ? true : false,
 
-            ...(document.getElementById("TrustworthinessSwitch").checked
+            ...(document.getElementById("TrustworthinessSwitch")?.checked
                 ? (() => {
                     const federationType = document.getElementById("federationArchitecture").value;
                     const useDFL = (federationType === "DFL" || federationType === "SDFL");
@@ -262,17 +262,16 @@ const ScenarioManager = (function () {
         // Load dataset settings
         document.getElementById("datasetSelect").value = scenario.dataset;
         document.getElementById("iidSelect").value = scenario.iid ? "true" : "false";
-        document.getElementById("partitionSelect").value = scenario.partition_selection;
-        document.getElementById("partitionParameter").value = scenario.partition_parameter;
-
-        // Load model and aggregation
-        document.getElementById("modelSelect").value = scenario.model;
         document.getElementById("aggregationSelect").value = scenario.agg_algorithm;
 
         // Load advanced settings
         document.getElementById("loggingLevel").value = scenario.logginglevel ? "true" : "false";
         document.getElementById("reportingSwitch").checked = scenario.report_status_data_queue;
         document.getElementById("epochs").value = scenario.epochs;
+        const rp = document.getElementById("random-probability");
+        if (rp && scenario.random_topology_probability !== undefined) {
+            rp.value = scenario.random_topology_probability;
+        }
         if (window.DpManager) {
             window.DpManager.setDpConfig(scenario.dp);
         }
@@ -286,16 +285,6 @@ const ScenarioManager = (function () {
             window.AdaptiveAgentManager.setAdaptiveAgentConfig(scenario.adaptive_agent);
         }
 
-        // Load module configurations
-        if (scenario.attacks && scenario.attacks.length > 0) {
-            window.AttackManager.setAttackConfig({
-                attacks: scenario.attacks,
-                poisoned_node_percent: scenario.poisoned_node_percent,
-                poisoned_sample_percent: scenario.poisoned_sample_percent,
-                poisoned_noise_percent: scenario.poisoned_noise_percent,
-                attack_params: scenario.attack_params
-            });
-        }
         if (scenario.mobility) {
             window.MobilityManager.setMobilityConfig({
                 enabled: scenario.mobility,
@@ -322,6 +311,10 @@ const ScenarioManager = (function () {
                 weightingFactor: scenario.reputation.weighting_factor,
             });
         }
+        const twSwitch = document.getElementById("TrustworthinessSwitch");
+        if (twSwitch) {
+            twSwitch.checked = !!scenario.with_trustworthiness;
+        }
         if (scenario.with_sa) {
             window.SaManager.setSaConfig({
                 with_sa: scenario.with_sa,
@@ -335,10 +328,45 @@ const ScenarioManager = (function () {
             });
         }
 
-        // Trigger necessary events
+        // Restore number of nodes before federation handler regenerates topology
+        const nodesInput = document.getElementById("predefined-topology-nodes");
+        if (nodesInput && scenario.n_nodes) {
+            nodesInput.value = scenario.n_nodes;
+        }
+
+        // Trigger necessary events (federation first, then dataset, then iid)
         document.getElementById("federationArchitecture").dispatchEvent(new Event('change'));
+
+        // Restore topology selector after federation handler reset it
+        const topologySelect = document.getElementById("predefined-topology-select");
+        if (topologySelect && scenario.topology) {
+            topologySelect.value = scenario.topology;
+        }
+
         document.getElementById("datasetSelect").dispatchEvent(new Event('change'));
+
+        // Set model after dataset change regenerated the option list
+        if (scenario.model) {
+            document.getElementById("modelSelect").value = scenario.model;
+        }
+
         document.getElementById("iidSelect").dispatchEvent(new Event('change'));
+
+        // Restore partition settings after iid handler reset them
+        if (scenario.partition_selection !== undefined) {
+            document.getElementById("partitionSelect").value = scenario.partition_selection;
+        }
+        if (scenario.partition_parameter !== undefined) {
+            document.getElementById("partitionParameter").value = scenario.partition_parameter;
+        }
+
+        // Dataset/federation handlers can reset the attack controls, so
+        // restore the saved attack only after those events have run.
+        if (window.AttackManager) {
+            window.AttackManager.setAttackConfig(
+                scenario.attack_params || { attacks: scenario.attacks || "No Attack" }
+            );
+        }
 
         // Load topology last to avoid overwrites by event handlers
         if (scenario.nodes && scenario.nodes_graph) {
@@ -436,8 +464,8 @@ const ScenarioManager = (function () {
         document.getElementById("docker-radio").checked = true;
         document.getElementById("federationArchitecture").value = "DFL";
         document.getElementById("rounds").value = "10";
-        document.getElementById("custom-topology-btn").checked = true;
-        document.getElementById("predefined-topology").style.display = "none";
+        document.getElementById("predefined-topology-btn").checked = true;
+        document.getElementById("predefined-topology").style.display = "block";
         document.getElementById("datasetSelect").value = "MNIST";
         document.getElementById("iidSelect").value = "false";
         document.getElementById("partitionSelect").value = "dirichlet";
@@ -477,7 +505,7 @@ const ScenarioManager = (function () {
             window.AdaptiveAgentManager.resetAdaptiveAgentConfig();
         }
 
-        // Trigger necessary events
+        // Trigger necessary events (federation first, then dataset, then iid)
         document.getElementById("federationArchitecture").dispatchEvent(new Event('change'));
         document.getElementById("datasetSelect").dispatchEvent(new Event('change'));
         document.getElementById("iidSelect").dispatchEvent(new Event('change'));
@@ -522,10 +550,16 @@ const ScenarioManager = (function () {
                 // Fase 5: conserva el linaje del borrador para que la nueva
                 // simulación nazca enlazada (parent_scenario/derived_from).
                 const lineage = list[0] && list[0].derived_from !== undefined
-                    ? { parent_scenario: list[0].parent_scenario || null, derived_from: list[0].derived_from || null }
+                    ? {
+                        parent_scenario: list[0].parent_scenario || null,
+                        derived_from: list[0].derived_from || null,
+                        ...(list[0].resume_from ? { resume_from: list[0].resume_from } : {}),
+                        ...(list[0].batch_size != null ? { batch_size: list[0].batch_size } : {}),
+                    }
                     : null;
                 currentLineage = lineage;
                 loadScenarioData(list[0]);
+                updateScenariosPosition();
             }
         },
         setLineage: (lineage) => { currentLineage = lineage || null; },

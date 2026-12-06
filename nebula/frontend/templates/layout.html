@@ -234,7 +234,7 @@
         window.googleProvider = googleProvider;
         window.firebaseGoogleSignIn = signInWithPopup;
         window.firebaseSignOut = signOut;
-        
+
         window.handleFirebaseSignIn = async function(result) {
             if (!result || !result.user) {
                 console.error('Firebase sign-in returned no user', result);
@@ -386,15 +386,16 @@
     <div id="preloader"></div>
 
     <script>
-        const loginForm = document.getElementById("login-form");
-        if (loginForm) {
+        const loginForms = document.querySelectorAll("#login-form, #login-page-form");
+        loginForms.forEach((loginForm) => {
             loginForm.addEventListener("submit", (event) => {
                 event.preventDefault();
 
                 const formData = new FormData(loginForm);
                 const data = {
                     user: formData.get('user'),
-                    password: formData.get('password')
+                    password: formData.get('password'),
+                    next: formData.get('next') || ''
                 };
 
                 fetch(((window.NebulaApi && window.NebulaApi.login) || "/platform/login"), {
@@ -415,7 +416,7 @@
                 })
                 .then((data) => {
                     if (data.message === "Login successful") {
-                        window.location.replace("/platform");
+                        window.location.replace(data.redirect_url || "/platform");
                     } else {
                         showAlert('danger', data.error || 'Invalid credentials');
                     }
@@ -425,7 +426,7 @@
                     showAlert('danger', error.message || 'Login failed. Please try again.');
                 });
             });
-        }
+        });
     </script>
 
     <script>

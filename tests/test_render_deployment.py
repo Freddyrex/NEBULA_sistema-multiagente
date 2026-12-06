@@ -114,6 +114,37 @@ def test_landing_page_renders(frontend):
     assert "NEBULA" in response.text
 
 
+def test_deployment_run_recreates_process_local_user_state(frontend, monkeypatch):
+    """A surviving login session can deploy after the frontend process restarts."""
+    import asyncio
+    from fastapi import BackgroundTasks
+
+    class Request:
+        headers = {"content-type": "application/json"}
+
+        async def json(self):
+            return [{"scenario_title": "fresh deployment"}]
+
+    async def enough_resources():
+        return True
+
+    monkeypatch.setattr(frontend, "check_enough_resources", enough_resources)
+    frontend.user_data_store.clear()
+    background_tasks = BackgroundTasks()
+
+    response = asyncio.run(
+        frontend.nebula_dashboard_deployment_run(
+            Request(), background_tasks, {"user": "ADMIN", "role": "admin"}
+        )
+    )
+
+    assert response.status_code == 303
+    assert frontend.user_data_store["ADMIN"].scenarios_list == [
+        {"scenario_title": "fresh deployment"}
+    ]
+    assert len(background_tasks.tasks) == 1
+
+
 def test_controller_creates_databases_and_log_parents(controller, tmp_path, monkeypatch):
     """The controller creates the directories it needs at startup."""
     monkeypatch.delenv("NEBULA_DATABASES_DIR", raising=False)

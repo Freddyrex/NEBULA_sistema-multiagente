@@ -70,9 +70,16 @@ class NebulaNS(NetworkSimulator):
             multicast = network_args.get("multicast_ip")
             if multicast:
                 self.IP_MULTICAST = str(multicast)
-            level = str(network_args.get("disconnection_level", "leve") or "leve").lower()
+            level = str(network_args.get("disconnection_level", "bajo") or "bajo").lower()
+            # Backward/forward aliases so old (leve/media/grave) and new
+            # (bajo/medio/alto) scenarios keep working.
+            aliases = {"leve": "bajo", "media": "medio", "grave": "alto"}
+            level = aliases.get(level, level)
             self._disconnection_level = level
-            self._loss_pct = {"leve": 0.0, "media": 5.0, "grave": 20.0}.get(level, 0.0)
+            self._loss_pct = {
+                "bajo": 0.0, "medio": 5.0, "alto": 40.0,
+                "leve": 0.0, "media": 5.0, "grave": 20.0,
+            }.get(level, 0.0)
             # §7: net_sim desconocido falla alto (no fallback silencioso).
             backend = str(network_args.get("net_sim", "") or "").strip().lower()
             if backend and backend not in ("", "tc", "tcset", "none", "nebulanetworksimulator"):

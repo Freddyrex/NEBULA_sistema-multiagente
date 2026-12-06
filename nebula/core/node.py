@@ -186,6 +186,16 @@ async def main(config: Config):
     else:
         raise ValueError(f"Dataset {dataset_name} not supported")
 
+    configured_batch_size = config.participant.get("data_args", {}).get("batch_size")
+    if configured_batch_size is not None:
+        try:
+            configured_batch_size = int(configured_batch_size)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Invalid configured batch_size: {configured_batch_size!r}") from exc
+        if configured_batch_size <= 0:
+            raise ValueError(f"batch_size must be positive, got {configured_batch_size}")
+        batch_size = configured_batch_size
+
     dataset = NebulaPartition(handler=handler, config=config)
     dataset.load_partition()
     apply_feature_squeezing_if_enabled(dataset, config.participant)

@@ -189,6 +189,42 @@ def test_accept_creates_draft_and_keeps_paused():
     smac_chat._pending_actions.clear()
 
 
+def test_batch_architecture_suggestion_normalizes_to_executable_draft():
+    from nebula.frontend.smac_api import _normalize_action_proposal
+
+    action = _normalize_action_proposal(
+        {
+            "kind": "propose_architecture_change",
+            "params": {
+                "change": {"kind": "batch_size", "batch_size": 8},
+                "cost": _cost(),
+            },
+            "description": "Reducir batch_size a 8",
+        },
+        "demo",
+    )
+    assert action["kind"] == "propose_new_simulation"
+    assert action["params"]["parent"] == "demo"
+    assert action["params"]["changes"] == {"kind": "batch", "batch_size": 8}
+
+
+def test_controller_accepts_draft_lineage_metadata_and_batch_size():
+    from nebula.controller.scenarios import Scenario
+
+    scenario = Scenario.from_dict({
+        "scenario_title": "SMAC draft",
+        "batch_size": 8,
+        "parent_scenario": "parent-run",
+        "derived_from": {"scenario": "parent-run", "round": 3},
+        "resume_notice": "Starts from zero",
+        "topology_hint": {"type": "Fully", "n_nodes": 3},
+        "lost_node_attributes": ["malicious"],
+    })
+
+    assert scenario.batch_size == 8
+    assert scenario.scenario_title == "SMAC draft"
+
+
 def test_draft_owner_and_ttl_and_invalid_id():
     with tempfile.TemporaryDirectory() as tmp:
         _write_parent(tmp)

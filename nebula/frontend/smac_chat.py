@@ -464,8 +464,40 @@ ACTION_PARAMS_SCHEMA = {
         "target": {"type": "string"},
         "url": {"type": "string"},
         "scenario": {"type": "string"},
-        "change": {"type": "object"},
-        "changes": {"type": "array"},
+        "change": {
+            "type": "object",
+            "properties": {
+                "kind": {"type": "string"},
+                "total_rounds": {"type": "integer"},
+                "epochs": {"type": "integer"},
+                "batch_size": {"type": "integer"},
+                "to_model": {"type": "string"},
+                "dataset": {"type": "string"},
+                "algorithm": {"type": "string"},
+                "to_federation": {"type": "string"},
+                "to_topology": {"type": "string"},
+                "n_nodes": {"type": "integer"},
+                "sar_neighbor_policy": {"type": "string"},
+            },
+        },
+        # Draft validation/building consumes a flat or nested object; advertising
+        # an array here made the model emit a payload the backend always rejected.
+        "changes": {
+            "type": "object",
+            "properties": {
+                "kind": {"type": "string"},
+                "total_rounds": {"type": "integer"},
+                "epochs": {"type": "integer"},
+                "batch_size": {"type": "integer"},
+                "to_model": {"type": "string"},
+                "dataset": {"type": "string"},
+                "algorithm": {"type": "string"},
+                "to_federation": {"type": "string"},
+                "to_topology": {"type": "string"},
+                "n_nodes": {"type": "integer"},
+                "sar_neighbor_policy": {"type": "string"},
+            },
+        },
         "cost": {"type": "object"},
     },
 }
@@ -1933,9 +1965,18 @@ def build_chat_context(
     context["decision_memory"] = get_decision_memory_summary(log_dir, scenario_name)
     context["suggestions"] = []
     declared_agg = (context.get("config") or {}).get("aggregation")
+    try:
+        from nebula.frontend.exec_interpreter import current_aggregator
+
+        current_agg, agg_source = current_aggregator(
+            declared_agg, read_audit_tail(log_dir, scenario_name)
+        )
+    except Exception:
+        current_agg = declared_agg
+        agg_source = "declared" if declared_agg else "unknown"
     context["aggregator_policy"] = {
-        "current": declared_agg,
-        "source": "declared" if declared_agg else "unknown",
+        "current": current_agg,
+        "source": agg_source,
         "cooldown": {"in_cooldown": False, "remaining_rounds": 0},
         "auto": False,
         "enabled": False,
@@ -2265,10 +2306,13 @@ def execute_operator_action(
                 break
         results = collected["results"]
         missing = collected["missing"]
-        failed = sorted(n for n, r in results.items()
-                        if isinstance(r, dict) and r.get("status") not in ("ok",))
+        ok_nodes = sorted(
+            n for n, r in results.items()
+            if isinstance(r, dict) and str(r.get("status", "")).lower() == "ok"
+        )
+        failed = sorted(n for n in results if n not in ok_nodes)
         ok_all = not missing and not failed
-        parts = [f"command {command_id} {action} -> all: {len(results)} ok"]
+        parts = [f"command {command_id} {action} -> {len(ok_nodes)} ok"]
         if failed:
             parts.append(f"failed: {failed}")
         if missing:
@@ -2279,7 +2323,7 @@ def execute_operator_action(
             "detail": "; ".join(parts),
             "command_id": command_id,
             "node_results": results,
-            "nodes_ok": sorted(results),
+            "nodes_ok": ok_nodes,
             "nodes_missing": missing,
             "nodes_failed": failed,
         }
@@ -2305,7 +2349,7 @@ def _build_child_scenario(parent: dict[str, Any], params: dict[str, Any]) -> dic
         changes = (params or {}).get("changes") or {}
         if not isinstance(changes, dict):
             changes = {}
-        allowed = {"rounds", "epochs", "aggregation", "model"}
+        allowed = {"rounds", "epochs", "aggregation", "model", "batch_size"}
         for key in [k for k in changes if k not in allowed]:
             changes.pop(key, None)
         for key, value in changes.items():
@@ -2314,6 +2358,8 @@ def _build_child_scenario(parent: dict[str, Any], params: dict[str, Any]) -> dic
                     child["rounds"] = int(value)
                 elif key == "epochs":
                     child["epochs"] = int(value)
+                elif key == "batch_size":
+                    child["batch_size"] = int(value)
                 else:
                     child[key if key != "aggregation" else "agg_algorithm"] = value
             except (TypeError, ValueError):
@@ -2341,7 +2387,7 @@ def _build_child_scenario(parent: dict[str, Any], params: dict[str, Any]) -> dic
 DRAFT_WHITELIST = (
     "scenario_title", "scenario_description", "deployment",
     "federation", "rounds", "dataset", "iid",
-    "partition_selection", "partition_parameter", "model", "agg_algorithm",
+    "partition_selection", "partition_parameter", "model", "agg_algorithm", "batch_size",
     "logginglevel", "report_status_data_queue", "epochs",
     "dp", "feature_squeezing", "adversarial_training",
     "attacks", "poisoned_node_percent", "poisoned_sample_percent",
@@ -2641,21 +2687,31 @@ def _validate_new_simulation(config_dir: str | None, params: dict[str, Any]) -> 
         cost = params.get("cost")
         if not isinstance(cost, dict) or not cost:
             return False, "propose_new_simulation necesita {cost} (5 rubros)", {}
-        round_no = None
-        try:
-            from nebula.frontend.smac_api import _rounds_completed_now
-
-            round_no = _rounds_completed_now(config_dir, None, str(parent))
-        except Exception:
-            round_no = None
+        round_no = params.get("round_no")
+        resume_from = params.get("resume_from") if isinstance(params.get("resume_from"), dict) else None
+        if resume_from:
+            resume_change = {}
+            for kind, change in _iter_draft_changes(changes):
+                if kind in ("batch", "batch_size") and change.get("batch_size") is not None:
+                    resume_change["batch_size"] = change.get("batch_size")
+            ok_resume, reason_resume, _child = _validate_resume(
+                config_dir,
+                {"parent": parent,
+                 "checkpoint_round": resume_from.get("checkpoint_round"),
+                 "changes": resume_change},
+            )
+            if not ok_resume:
+                return False, reason_resume, {}
         draft = build_draft_scenario(
             parent_data, changes,
             parent_name=str(parent), round_no=round_no,
             created_by=str(params.get("created_by") or ""),
-            resume_from=params.get("resume_from") if isinstance(params.get("resume_from"), dict) else None,
+            resume_from=resume_from,
         )
         if not draft:
             return False, "no se pudo construir el borrador", {}
+        if params.get("resume_notice"):
+            draft["resume_notice"] = str(params["resume_notice"])
         return True, f"borrador válido desde {parent} ({len(changes)} cambios)", draft
     except Exception as e:
         return False, f"error validando nueva simulación: {e}", {}
@@ -2710,7 +2766,7 @@ def _validate_resume(config_dir: str | None, params: dict[str, Any]) -> tuple[bo
         changes = params.get("changes") or {}
         if isinstance(changes, dict) and changes:
 
-            model_keys = {"rounds", "epochs", "aggregation", "model"}
+            model_keys = {"rounds", "epochs", "aggregation", "model", "batch_size"}
             unknown = sorted(set(changes) - model_keys)
             if unknown:
                 return False, f"cambios no permitidos: {unknown}", {}

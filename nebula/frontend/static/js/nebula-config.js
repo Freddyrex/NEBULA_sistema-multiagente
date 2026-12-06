@@ -44,6 +44,12 @@
     scenarioEvents: function (sc) {
       return "/platform/api/smac/events?scenario=" + esc(sc);
     },
+    scenarioAuditEvents: function (sc) {
+      return "/platform/api/scenarios/" + esc(sc) + "/events";
+    },
+    operatorChanges: function (sc) {
+      return "/platform/api/operator-changes/" + esc(sc);
+    },
     smacState: function (sc) {
       return "/platform/smac/state?scenario=" + esc(sc);
     },

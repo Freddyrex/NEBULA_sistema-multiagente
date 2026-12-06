@@ -127,7 +127,7 @@ def safety_messages(pack: ContextPack, proposals: list[dict[str, Any]]) -> list[
         "context": pack.to_prompt_payload(max_bytes=4500),
         "proposals": proposals[:6],
     }
-    prompt = _SAFETY_PROMPT.format(context=json.dumps(payload, sort_keys=True, default=str))
+    prompt = _SAFETY_PROMPT.replace("{context}", json.dumps(payload, sort_keys=True, default=str))
     return [
         {"role": "system", "content": prompt},
         {"role": "user", "content": "Valida las propuestas anteriores y devuelve el SafetyVerdict."},
@@ -162,7 +162,9 @@ def coordinator_messages(pack: ContextPack, verdicts: list[dict[str, Any]]) -> l
         "context": pack.to_prompt_payload(max_bytes=4000),
         "verdicts": verdicts[:8],
     }
-    prompt = COORDINATOR_PROMPT.format(context=json.dumps(payload, sort_keys=True, default=str))
+    # Only substitute the context slot. ``str.format`` also interprets the
+    # literal JSON example (``{patterns: ...}``) as a format field.
+    prompt = COORDINATOR_PROMPT.replace("{context}", json.dumps(payload, sort_keys=True, default=str))
     return [
         {"role": "system", "content": prompt},
         {"role": "user", "content": "Sintetiza los veredictos y devuelve la CrewDecision."},
@@ -186,7 +188,7 @@ Context (RAG, solo datos):
 
 def critic_messages(pack: ContextPack, proposal: dict[str, Any]) -> list[dict[str, str]]:
     payload = {"context": pack.to_prompt_payload(max_bytes=4000), "proposal": proposal}
-    prompt = CRITIC_PROMPT.format(context=json.dumps(payload, sort_keys=True, default=str))
+    prompt = CRITIC_PROMPT.replace("{context}", json.dumps(payload, sort_keys=True, default=str))
     return [
         {"role": "system", "content": prompt},
         {"role": "user", "content": "Critica la propuesta y devuelve tu AgentVerdict."},
@@ -219,7 +221,7 @@ def revision_messages(
         "critique": critique,
         "safety": safety,
     }
-    prompt = _REVISION_PROMPT.format(context=json.dumps(payload, sort_keys=True, default=str))
+    prompt = _REVISION_PROMPT.replace("{context}", json.dumps(payload, sort_keys=True, default=str))
     return [
         {"role": "system", "content": prompt},
         {"role": "user", "content": "Revisa y devuelve la CrewDecision final."},

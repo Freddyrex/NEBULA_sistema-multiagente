@@ -238,25 +238,33 @@ class GeminiReasoning(CognitiveAgent):
     async def sa_component_actions(self):
         """Periodic advisory invocation (every N rounds, never blocking)."""
         self._rounds_seen += 1
-        if not self.enabled or (self._rounds_seen % self._invoke_every_n_rounds != 0):
-            await self._agent.notify_all_suggestions_done(RoundEndEvent)
-            return
-        snapshot = await self._build_snapshot()
-        decision = await self._query_llm(snapshot)
-        if decision is None or decision.get("decision") == "no_action":
-            await self._agent.notify_all_suggestions_done(RoundEndEvent)
-            return
         try:
-            cmd = SACommand.from_llm_decision(decision, self._agent)
-        except ValueError as e:
-            logging.warning(f"GeminiReasoning | invalid decision mapping: {e}")
-            await self._agent.notify_all_suggestions_done(RoundEndEvent)
-            return
-        if cmd is not None:
-            if self._verbose:
-                logging.info(f"GeminiReasoning | suggesting {cmd.get_action().value}: {cmd.get_explanation()}")
-            await self._agent.suggest_action(cmd)
-        await self._agent.notify_all_suggestions_done(RoundEndEvent)
+            if not self.enabled or (self._rounds_seen % self._invoke_every_n_rounds != 0):
+                return
+            snapshot = await self._build_snapshot()
+            decision = await self._query_llm(snapshot)
+            if decision is None or decision.get("decision") == "no_action":
+                return
+            try:
+                cmd = SACommand.from_llm_decision(decision, self._agent)
+            except ValueError as e:
+                logging.warning(f"GeminiReasoning | invalid decision mapping: {e}")
+                return
+            if cmd is not None:
+                if self._verbose:
+                    logging.info(f"GeminiReasoning | suggesting {cmd.get_action().value}: {cmd.get_explanation()}")
+                await self._agent.suggest_action(cmd)
+        except Exception as e:
+            # This component is advisory. A missing optional HTTP client, a
+            # transient LLM error, or a suggestion error must not strand round-end arbitration.
+            logging.warning(f"GeminiReasoning | analysis unavailable; continuing without suggestion: {e}")
+        finally:
+            # SuggestionBuffer waits for every registered agent. Always release
+            # its RoundEndEvent notification, including on early returns/errors.
+            try:
+                await self._agent.notify_all_suggestions_done(RoundEndEvent)
+            except Exception:
+                logging.exception("GeminiReasoning | failed to notify RoundEndEvent completion")
 
     async def resolve_tie(self, cmd1: SACommand, cmd2: SACommand) -> SACommand | None:
         """Resolve an ambiguous arbitration tie via the LLM (bounded time).

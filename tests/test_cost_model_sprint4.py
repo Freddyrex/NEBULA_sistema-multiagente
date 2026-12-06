@@ -108,6 +108,26 @@ def test_missing_data_is_no_conviene_explicit():
     assert d["worthwhile"] is False
 
 
+def test_batch_experiment_can_be_accepted_as_draft_without_invented_gain():
+    change = {"kind": "batch", "batch_size": 8}
+    cost = estimate_cost(change, _measured(), {"avg_neighbors": 2.0}, thresholds=TH)
+    params = {"change": change, "cost": cost}
+
+    # A hot change remains blocked. For a confirmed new-run draft only, an
+    # unknown gain is allowed after measured resource limits pass; the draft
+    # does not execute the experiment or claim that it improved the model.
+    ok, reason, _ = validate_for_backend(params, _measured(), {"avg_neighbors": 2.0}, TH)
+    assert ok is False and "beneficio desconocido" in reason
+    draft_ok, draft_reason, _ = validate_for_backend(
+        params,
+        _measured(),
+        {"avg_neighbors": 2.0},
+        TH,
+        allow_unknown_batch_experiment=True,
+    )
+    assert draft_ok is True and "borrador experimental" in draft_reason
+
+
 def test_backend_rejects_missing_cost_and_over_claims():
     ok, reason, _ = validate_for_backend({"change": {"kind": "rounds", "total_rounds": 10}}, _measured(), {})
     assert ok is False and "5 rubros" in reason

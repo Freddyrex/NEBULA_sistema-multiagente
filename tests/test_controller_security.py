@@ -12,6 +12,7 @@ Criterios:
   directorio y crea ficheros con permisos restrictivos.
 """
 import importlib
+import json
 import os
 import stat
 
@@ -259,6 +260,25 @@ def test_should_use_the_sanitised_federation_in_the_scenario_directory_name(scen
         str(tmp_path / "config")
     )
     assert os.path.isdir(management.config_dir)
+
+
+def test_missing_node_start_flag_defaults_first_node_to_start(scenario_dirs):
+    """Los borradores sin `start` reciben un nodo inicial válido."""
+    from nebula.controller.scenarios import ScenarioManagement
+
+    scenario = _scenario_payload("DFL")
+    scenario["nodes"]["0"].pop("start")
+    scenario["parent_scenario"] = "parent-run"
+    scenario["derived_from"] = {"scenario": "parent-run", "round": 3}
+
+    management = ScenarioManagement(scenario, "tester")
+
+    assert management.scenario.nodes["0"]["start"] is True
+    assert management.scenario.nodes["0"]["proxy"] is False
+    with open(os.path.join(management.config_dir, "scenario.json")) as file:
+        persisted = json.load(file)
+    assert persisted["parent_scenario"] == "parent-run"
+    assert persisted["derived_from"] == {"scenario": "parent-run", "round": 3}
 
 
 def test_should_create_the_scenario_files_with_restrictive_permissions(scenario_dirs):

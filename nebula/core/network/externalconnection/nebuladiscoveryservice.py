@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import math
 import socket
 import struct
 
@@ -81,9 +82,18 @@ class NebulaServerProtocol(asyncio.DatagramProtocol):
         if beacon_addr == self.addr:
             return
 
-        latitude = float(beacon_data.get("LATITUDE", 0.0))
-        longitude = float(beacon_data.get("LONGITUDE", 0.0))
+        latitude = self._parse_coordinate(beacon_data.get("LATITUDE"))
+        longitude = self._parse_coordinate(beacon_data.get("LONGITUDE"))
         await self.nebula_service.notify_beacon_received(beacon_addr, (latitude, longitude))
+
+    @staticmethod
+    def _parse_coordinate(value):
+        """Parse optional beacon coordinates; unknown values use the protocol default."""
+        try:
+            coordinate = float(value)
+        except (TypeError, ValueError):
+            return 0.0
+        return coordinate if math.isfinite(coordinate) else 0.0
 
     def _is_nebula_message(self, msg):
         """

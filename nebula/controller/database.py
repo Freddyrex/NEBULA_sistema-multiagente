@@ -1334,7 +1334,7 @@ def scenario_set_status_to_completed(scenario_name):
 
 
 def _complete_scenario_if_all_rounds_reached(scenario_name):
-    """Mark ``scenario_name`` as completed once every node reached its rounds.
+    """Mark ``scenario_name`` as completed once the federation reached its last round.
 
     Single decision point used after each node/round update. Never raises.
     """
@@ -1346,7 +1346,7 @@ def _complete_scenario_if_all_rounds_reached(scenario_name):
 
 
 def _complete_running_scenarios():
-    """Mark running scenarios as completed once every node reached the total rounds.
+    """Mark running scenarios as completed once the federation reached its last round.
 
     Keeps ``/scenarios/running`` consistent even when the dashboard list (which
     performs the same check lazily) is never opened. Never raises.
@@ -1432,6 +1432,11 @@ def get_scenario_by_name(scenario_name):
     Returns:
         sqlite3.Row: The scenario record matching the given name, or None if not found.
     """
+    # Refresh the status before reading it so pollers (for example the
+    # deployment queue checking ``/scenarios/{name}``) see the scenario as
+    # completed as soon as the federation reaches its last round, even if the
+    # final node report was lost.
+    _complete_scenario_if_all_rounds_reached(scenario_name)
     with sqlite3.connect(scenario_db_file_location) as conn:
         conn.row_factory = sqlite3.Row
         c = conn.cursor()
@@ -1478,20 +1483,43 @@ def remove_scenario_by_name(scenario_name):
         conn.commit()
 
 
+def _as_round_number(value):
+    """Return ``value`` as an integer round number, or ``None`` if not numeric.
+
+    Node rounds are stored as TEXT, so they may arrive as ``"10"``, ``"10.0"``
+    or even ``None`` in older databases. Normalising them avoids comparing
+    strings, which previously made ``"10.0"`` never match ``"10"``.
+    """
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        return int(float(text))
+    except (TypeError, ValueError):
+        return None
+
+
 def check_scenario_federation_completed(scenario_name):
     """
-    Check if all nodes in a given scenario have completed the required federation rounds.
+    Check whether the federation of a scenario reached its configured last round.
 
     Parameters:
         scenario_name (str): The unique name identifier of the scenario to check.
 
     Returns:
-        bool: True if all nodes have completed the total rounds specified for the scenario, False otherwise or if an error occurs.
+        bool: True if the federation reached the total rounds specified for the
+        scenario, False otherwise or if an error occurs.
 
     Behavior:
         - Retrieves the total number of rounds defined for the scenario.
-        - Fetches the current round progress of all nodes in that scenario.
-        - Returns True only if every node has reached the total rounds.
+        - Fetches the round progress reported by the nodes in that scenario.
+        - Returns True as soon as any node reports the last round (or beyond),
+          because the federation round counter is global: once a participant
+          completes every configured round, the whole simulation is over.
+        - Stale or disconnected participants that never progressed must not keep
+          the scenario ``running`` forever.
         - Handles database errors and missing scenario cases gracefully.
     """
     try:
@@ -1505,7 +1533,10 @@ def check_scenario_federation_completed(scenario_name):
             if not scenario:
                 raise ValueError(f"Scenario '{scenario_name}' not found.")
 
-            total_rounds = scenario["rounds"]
+            total_rounds = _as_round_number(scenario["rounds"])
+
+        if total_rounds is None or total_rounds <= 0:
+            return False
 
         # Connect to the node database to check the rounds for each node
         with sqlite3.connect(node_db_file_location) as conn:
@@ -1514,12 +1545,16 @@ def check_scenario_federation_completed(scenario_name):
             c.execute("SELECT round FROM nodes WHERE scenario = ?;", (scenario_name,))
             nodes = c.fetchall()
 
-            if len(nodes) == 0:
-                return False
+        if len(nodes) == 0:
+            return False
 
-            # Check if all nodes have completed the total rounds
-            total_rounds_str = str(total_rounds)
-            return all(str(node["round"]) == total_rounds_str for node in nodes)
+        reported_rounds = [r for r in (_as_round_number(node["round"]) for node in nodes) if r is not None]
+        if not reported_rounds:
+            return False
+
+        # The federation round is shared by every participant: reaching the
+        # last round on any node means all configured rounds were executed.
+        return max(reported_rounds) >= total_rounds
 
     except sqlite3.Error as e:
         print(f"Database error: {e}")

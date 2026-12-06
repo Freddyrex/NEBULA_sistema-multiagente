@@ -114,7 +114,10 @@ const DraftLoader = (function () {
 
         if (window.ScenarioManager) {
             window.ScenarioManager.setScenariosList([draft]);
-            window.ScenarioManager.saveScenario();
+            // setScenariosList already creates the single current entry.
+            // Replace it with the loaded form values instead of appending a
+            // duplicate scenario to the deployment queue.
+            window.ScenarioManager.replaceScenario();
         }
         renderBanner(draft);
     }
@@ -158,7 +161,9 @@ const DraftLoader = (function () {
             });
         }
         if (noteEl) {
-            let note = "Esta simulación empezará desde cero. Revisa y pulsa el botón de iniciar.";
+            let note = draft.resume_from
+                ? `Continuará desde la ronda ${draft.resume_from.checkpoint_round} usando un checkpoint verificado en todos los nodos. Revisa y pulsa el botón de iniciar.`
+                : (draft.resume_notice || "No hay un checkpoint compatible; esta simulación empezará desde cero. Revisa y pulsa el botón de iniciar.");
             if (draft.lost_node_attributes && draft.lost_node_attributes.length) {
                 note += " Atributos por nodo que se pierden al re-topologizar: " +
                     draft.lost_node_attributes.join(", ") + ".";

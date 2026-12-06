@@ -57,6 +57,8 @@ def build_digest(
     meta: dict,
     gap=None,
     straggler_ratio=STRAGGLER_RATIO,
+    byzantine_window_rounds: int = 3,
+    byzantine_min_rounds: int = 2,
 ) -> dict:
     """series: [metric, scope, node_id, round, value, ts]
     events: [ts, round, node_id, type, source, detail]"""
@@ -92,6 +94,9 @@ def build_digest(
             "converged_at": convergence_round(per_round) if metric != "round_time_s" else None,
             "rounds_with_data": int(per_round.shape[0]),
             "unit": _unit(metric),
+            # Dirección de mejora para que la UI pueda pintar el delta sin
+            # mantener una lista de métricas en el frontend.
+            "higher_is_better": hib,
         }
         # Ranking por nodo en la última ronda con datos
         final = m[m["round"] == last].set_index("node_id")["value"].sort_values(ascending=not hib)
@@ -107,6 +112,38 @@ def build_digest(
             if abs(v - median) > _gap and metric not in NO_OUTLIER_METRICS
         ]
         digest["metrics"][metric]["outlier_gap"] = _gap
+        # A single round can be noisy (especially with non-IID partitions).
+        # Keep a short per-node history so the interpreter can require a
+        # repeated deviation before labeling a participant suspicious.
+        if metric not in NO_OUTLIER_METRICS:
+            history: dict[int, list[dict]] = {}
+            by_node_round = m.groupby(["round", "node_id"], as_index=False)["value"].mean()
+            for round_no, group in by_node_round.groupby("round", sort=True):
+                round_median = group["value"].median()
+                for _, row in group.iterrows():
+                    delta = float(row["value"]) - float(round_median)
+                    if abs(delta) > _gap:
+                        node_id = int(row["node_id"])
+                        history.setdefault(node_id, []).append({
+                            "round": int(round_no),
+                            "value": _r(row["value"]),
+                            "gap_vs_median": _r(delta),
+                        })
+            rounds = sorted(int(value) for value in m["round"].dropna().unique())
+            try:
+                window_size = max(1, int(byzantine_window_rounds))
+            except (TypeError, ValueError):
+                window_size = 3
+            window_rounds = set(rounds[-window_size:])
+            try:
+                min_repeats = max(2, int(byzantine_min_rounds))
+            except (TypeError, ValueError):
+                min_repeats = 2
+            digest["metrics"][metric]["persistent_outliers"] = [
+                {"node_id": node_id, "rounds": [item for item in points if item["round"] in window_rounds]}
+                for node_id, points in history.items()
+                if sum(item["round"] in window_rounds for item in points) >= min_repeats
+            ]
 
     # Nodos lentos (tiempo medio de ronda vs mediana)
     if "round_time_s" in node_rows["metric"].values:
