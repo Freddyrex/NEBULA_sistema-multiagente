@@ -60,11 +60,11 @@ def test_byzantine_suggests_krum_with_evidence():
     findings = [_finding("byzantine_suspected", nodes=[1], evidence=_byz_evidence(), summary="outlier node 1")]
     sugg, cd = suggest_aggregator(findings, "FedAvg", rounds_completed=6, audit_records=[])
     assert sugg is not None and sugg["kind"] == "select_aggregator"
-    assert sugg["params"]["algorithm"] == "Krum"
+    assert sugg["params"]["algorithm"] == "Median"
     assert sugg["params"]["node"] == "all"
     assert sugg["params"]["trigger"] == "byzantine_suspected@accuracy"
     assert sugg["params"]["previous"] == "FedAvg"
-    assert sugg["title"] == "Cambiar FedAvg → Krum"
+    assert sugg["title"] == "Cambiar FedAvg → Median"
     assert sugg["evidence"] == _byz_evidence()
     assert sugg["requires_confirm"] is True and sugg["auto"] is False
     assert cd["in_cooldown"] is False
@@ -76,20 +76,20 @@ def test_straggler_suggests_trimmedmean_and_byzantine_wins():
     assert sugg["params"]["algorithm"] == "TrimmedMean"
     both = strag + [_finding("byzantine_suspected", nodes=[1], evidence=_byz_evidence())]
     sugg2, _ = suggest_aggregator(both, "FedAvg", rounds_completed=6, audit_records=[])
-    assert sugg2["params"]["algorithm"] == "Krum"  # prioridad bizantina
+    assert sugg2["params"]["algorithm"] == "Median"  # prioridad bizantina
 
 
 def test_clean_conditions_return_to_fedavg_and_noop_when_on_target():
-    sugg, _ = suggest_aggregator([], "Krum", rounds_completed=8, audit_records=[])
+    sugg, _ = suggest_aggregator([], "Median", rounds_completed=8, audit_records=[])
     assert sugg is not None and sugg["params"]["algorithm"] == "FedAvg"
     assert sugg["params"]["trigger"] == "clean_conditions@accuracy"
     # ya en el objetivo: sin sugerencia
     assert suggest_aggregator([], "FedAvg", rounds_completed=8, audit_records=[])[0] is None
     byz = [_finding("byzantine_suspected", nodes=[1], evidence=_byz_evidence())]
-    assert suggest_aggregator(byz, "Krum", rounds_completed=6, audit_records=[])[0] is None
+    assert suggest_aggregator(byz, "Median", rounds_completed=6, audit_records=[])[0] is None
     # adverso leve (low_recall) bloquea el retorno a FedAvg pero no sugiere robusto
     low = [_finding("low_recall", metric="recall_macro", summary="recall 0.4")]
-    assert suggest_aggregator(low, "Krum", rounds_completed=6, audit_records=[])[0] is None
+    assert suggest_aggregator(low, "Median", rounds_completed=6, audit_records=[])[0] is None
 
 
 def test_finished_scenario_suppresses_hot_swap():
@@ -99,7 +99,7 @@ def test_finished_scenario_suppresses_hot_swap():
     assert sugg is None
     sugg2, _ = suggest_aggregator(byz, "FedAvg", rounds_completed=10, audit_records=[],
                                   scenario_completed=False)
-    assert sugg2 is not None and sugg2["params"]["algorithm"] == "Krum"
+    assert sugg2 is not None and sugg2["params"]["algorithm"] == "Median"
 
 
 def test_unknown_current_or_target_never_suggests():
@@ -125,11 +125,11 @@ def test_cooldown_suppresses_and_expires():
 
 
 def test_rejection_suppresses_same_target():
-    audit = [_audit_propose("p1", "Krum"), _audit_reject("p1")]
+    audit = [_audit_propose("p1", "Median"), _audit_reject("p1")]
     sugg, cd = suggest_aggregator(
         [_finding("byzantine_suspected", nodes=[1], evidence=_byz_evidence())],
         "FedAvg", rounds_completed=6, audit_records=audit)
-    assert sugg is None and cd["last_rejected_algorithm"] == "Krum"
+    assert sugg is None and cd["last_rejected_algorithm"] == "Median"
 
 
 def test_current_aggregator_declared_vs_audit():

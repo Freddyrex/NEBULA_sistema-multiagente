@@ -243,10 +243,17 @@ def test_draft_owner_and_ttl_and_invalid_id():
         assert load_draft(tmp, did, "op")[0] == 404
 
 
-def test_reject_resumes_and_viewer_forbidden():
+def test_reject_resumes_and_viewer_forbidden(monkeypatch):
     from nebula.frontend import smac_chat
 
     smac_chat._pending_actions.clear()
+    operator_actions = []
+
+    def acknowledged_operator_action(config_dir, scenario, node, action, params):
+        operator_actions.append((action, params))
+        return {"ok": True, "nodes_ok": ["0"], "nodes_missing": [], "nodes_failed": []}
+
+    monkeypatch.setattr(smac_chat, "execute_operator_action", acknowledged_operator_action)
     with tempfile.TemporaryDirectory() as tmp:
         _write_parent(tmp)
         deps = _deps(tmp)
@@ -261,14 +268,9 @@ def test_reject_resumes_and_viewer_forbidden():
         assert st == 200
         st2, out = asyncio.run(handle_confirm(deps, _admin(), rec["id"], False))
         assert st2 == 200 and out["ok"] is False
-        # rechazar reanuda
-        cmds = []
-        folder = os.path.join(tmp, "demo", "operator_commands")
-        if os.path.isdir(folder):
-            for name in os.listdir(folder):
-                if name.endswith(".json"):
-                    cmds.append(json.load(open(os.path.join(folder, name))))
-        assert {"paused": False} in [c.get("params") for c in cmds]
+        # Rechazar reanuda solo después de una pausa confirmada.
+        assert ("pause", {"paused": True}) in operator_actions
+        assert ("pause", {"paused": False}) in operator_actions
         # viewer no puede proponer
         st3, _ = handle_propose(deps, {"user": "v", "role": "guest"}, "demo",
                                 "propose_new_simulation",
