@@ -32,4 +32,5 @@ jobs:
           python-version: "3.11"
       - uses: astral-sh/setup-uv@v3
       - run: uv sync --group frontend --group controller --group core --group dev
+      - run: uv pip install pytest
       - run: PYTHONPATH=. uv run pytest tests -q
