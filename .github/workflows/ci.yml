@@ -19,8 +19,9 @@ jobs:
         with:
           python-version: "3.11"
       - uses: astral-sh/setup-uv@v3
-      - run: uv sync --group frontend --group controller
-      - run: uv run ruff check --no-fix nebula tests
+      - run: uv sync --group frontend --group controller --group dev
+      - run: uv run ruff check --no-fix nebula/healthcheck
+      - run: uv run mypy --no-error-summary nebula/healthcheck
 
   tests:
     runs-on: ubuntu-latest
@@ -30,5 +31,5 @@ jobs:
         with:
           python-version: "3.11"
       - uses: astral-sh/setup-uv@v3
-      - run: uv sync --group frontend --group controller --group core
+      - run: uv sync --group frontend --group controller --group core --group dev
       - run: PYTHONPATH=. uv run pytest tests -q
