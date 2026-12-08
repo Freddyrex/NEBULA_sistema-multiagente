@@ -3078,9 +3078,9 @@
     "semantic_hash": ""
   },
   "tests/test_round_barrier.py": {
-    "mtime": 1796613107.4230409,
-    "seen": 1796613120.5154216,
-    "ast_hash": "98b831519a74731e9ae5e6d7664ba699",
+    "mtime": 1796695863.1228294,
+    "seen": 1796695870.1332846,
+    "ast_hash": "bd57d05946507ec38a5e48b25e6ea168",
     "semantic_hash": ""
   },
   "tests/test_smac_suggestion_guards.py": {
@@ -3108,9 +3108,9 @@
     "semantic_hash": ""
   },
   "tests/test_metrics_synthetic_demo.py": {
-    "mtime": 1796676520.256766,
-    "seen": 1796676652.6816895,
-    "ast_hash": "6a54a817d2e99fcfa287b7dd164acec1",
+    "mtime": 1796695863.1225946,
+    "seen": 1796695870.1332705,
+    "ast_hash": "170cf8a8bebcf3bb3e51d75a347fa492",
     "semantic_hash": ""
   },
   "DEMO/recorrido-nebula.mp4": {
