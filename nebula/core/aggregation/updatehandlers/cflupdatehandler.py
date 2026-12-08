@@ -119,7 +119,7 @@ class CFLUpdateHandler(UpdateHandler):
 
         # Lock to check if all updates received
         if self._round_updates_lock.locked():
-            self._round_updates_lock.release_async()
+            await self._round_updates_lock.release_async()
 
         self._notification = False
 
@@ -136,6 +136,8 @@ class CFLUpdateHandler(UpdateHandler):
 
         time_received = time.time()
         (model, weight, source, round, _) = await updt_received_event.get_event_data()
+        if not await self.is_current_round(round):
+            return
 
         if source in self._sources_expected:
             updt = Update(model, weight, source, round, time_received)
@@ -204,7 +206,9 @@ class CFLUpdateHandler(UpdateHandler):
         else:
             if source not in self._sources_received:  # Not received update from this source yet
                 await self._update_source(source, remove=True)
-                await self._all_updates_received()  # Verify if discarding node aggregation could be done
+                all_rec = await self._all_updates_received()
+                if all_rec:
+                    await self._notify()
             else:
                 logging.info(f"Already received update from: {source}, it will be discarded next round")
 
@@ -230,7 +234,7 @@ class CFLUpdateHandler(UpdateHandler):
         """
         Returns nodes whose updates were expected but not received.
         """
-        return self._missing_ones
+        return self._sources_expected.difference(self._sources_received).copy()
 
     async def notify_if_all_updates_received(self):
         """

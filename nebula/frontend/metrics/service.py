@@ -26,6 +26,7 @@ from nebula.frontend.exec_interpreter import (
     verify_execution,
 )
 
+from . import synthetic
 from .digest import build_digest
 from .providers import METRIC_META, TensorBoardProvider
 
@@ -302,6 +303,8 @@ class MetricsService:
         Sprint 7: automatic (regenerated when metrics are newer than the
         report). Returns the path or None. Never raises.
         """
+        if synthetic.is_synthetic(scenario):
+            return None
         try:
             status = str((meta or {}).get("status") or "").lower()
             if status not in ("completed", "finished") or not self.log_dir:
@@ -358,6 +361,8 @@ class MetricsService:
         from nebula.frontend.smac_chat import _summarize_node
 
         check_scenario_id(scenario)
+        if synthetic.is_synthetic(scenario):
+            return synthetic.meta(scenario)
         srows = _query(
             os.path.join(self.databases_dir or "", "scenarios.db"),
             "SELECT name, title, status, start_time, end_time, rounds, agg_algorithm,"
@@ -426,6 +431,15 @@ class MetricsService:
 
     # -- series ------------------------------------------------------------
     def _frames(self, scenario: str) -> tuple[pd.DataFrame, list[str]]:
+        if synthetic.is_synthetic(scenario):
+            stored = synthetic.database_rows(self.databases_dir, scenario)
+            return (
+                pd.DataFrame(
+                    stored if stored is not None else synthetic.rows(scenario),
+                    columns=SERIES_COLUMNS,
+                ),
+                [synthetic.SYNTHETIC_WARNING],
+            )
         # Caché por mtime: ``summary`` + Nx``series`` (+ ``available_metrics``)
         # comparten una sola lectura de disco por escenario inalterada.
         try:
@@ -557,6 +571,8 @@ class MetricsService:
         self, scenario: str, node_id: int | None = None, types: list[str] | None = None
     ) -> list[dict]:
         check_scenario_id(scenario)
+        if synthetic.is_synthetic(scenario):
+            return []
         out: list[dict] = []
         path = os.path.join(self.log_dir or "", scenario, "smac_audit.jsonl")
         try:
@@ -641,6 +657,8 @@ class MetricsService:
         those measurements exist. Until then the record stays explicitly pending.
         """
         check_scenario_id(scenario)
+        if synthetic.is_synthetic(scenario):
+            return []
         audit_path = os.path.join(self.log_dir or "", scenario, "smac_audit.jsonl")
         checkpoint_path = os.path.join(self.log_dir or "", scenario, "smac_action_checkpoints.jsonl")
         records: dict[str, dict] = {}

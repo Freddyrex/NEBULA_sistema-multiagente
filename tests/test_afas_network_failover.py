@@ -159,6 +159,34 @@ def test_cfl_failover_switches_to_lowest_latency_peer():
     asyncio.run(scenario())
 
 
+def test_cfl_star_topology_rejects_leaf_as_replacement_aggregator():
+    nodes = [
+        {"ip": "10.0.0.1", "port": "4001", "role": "server", "start": True,
+         "neighbors": ["1", "2"]},
+        {"ip": "10.0.0.2", "port": "4001", "role": "trainer", "start": False,
+         "neighbors": ["0"]},
+        {"ip": "10.0.0.3", "port": "4001", "role": "trainer", "start": False,
+         "neighbors": ["0"]},
+    ]
+    nodes = [dict(node, addr=f"{node['ip']}:{node['port']}") for node in nodes]
+    engine = _Engine("10.0.0.2:4001", "trainer", "CFL", nodes)
+    afas = AggregatorFailoverManager(engine, NetworkMonitor(engine))
+
+    assert afas._cfl_candidate_reaches_all("10.0.0.1:4001")
+    assert not afas._cfl_candidate_reaches_all("10.0.0.2:4001")
+    assert not afas._cfl_candidate_reaches_all("10.0.0.3:4001")
+    assert not afas._cfl_candidate_reaches_all("192.168.50.2:4001")
+
+
+def test_cfl_server_uses_shared_topology_address_not_container_bind_address():
+    nodes = [dict(node, addr=f"{node['ip']}:{node['port']}") for node in _cfl_nodes()]
+    engine = _Engine("192.168.50.2:4001", "server", "CFL", nodes)
+    afas = AggregatorFailoverManager(engine, NetworkMonitor(engine))
+
+    assert afas.current_aggregator == "10.0.0.1:4001"
+    assert afas._resolve_current_aggregator() == "10.0.0.1:4001"
+
+
 def test_buffer_transfer_is_kept_for_replay():
     async def scenario():
         nodes = _cfl_nodes()
@@ -475,6 +503,7 @@ def test_recovered_old_aggregator_replays_last_announcement():
         nodes = [dict(node, addr=f"{node['ip']}:{node['port']}") for node in nodes]
         engine = _Engine("10.0.0.1:4001", "server", "CFL", nodes)
         afas = AggregatorFailoverManager(engine, NetworkMonitor(engine))
+        afas.monitor.addr_to_id = {engine.addr: "0", "10.0.0.2:4001": "1"}
         afas.current_aggregator = engine.addr
         afas._last_announce = {
             "afas": "announce", "term": 11, "old": engine.addr,
@@ -492,6 +521,41 @@ def test_recovered_old_aggregator_replays_last_announcement():
         dest, message = announcements[0]
         assert json.loads(message.log)["term"] == 11
         assert dest in afas._announced_peers
+
+    asyncio.run(scenario())
+
+
+def test_failed_announcement_is_retried_after_connectivity_returns():
+    async def scenario():
+        nodes = _cfl_nodes()
+        nodes = [dict(node, addr=f"{node['ip']}:{node['port']}") for node in nodes]
+        engine = _Engine("10.0.0.1:4001", "server", "CFL", nodes)
+        afas = AggregatorFailoverManager(engine, NetworkMonitor(engine))
+        afas.monitor.addr_to_id = {engine.addr: "0", "10.0.0.2:4001": "1"}
+        afas.current_aggregator = engine.addr
+        afas._last_announce = {
+            "afas": "announce", "term": 12, "old": "10.0.0.3:4001",
+            "new": engine.addr, "cause": "conectividad recuperada",
+            "architecture": "Centralizada",
+        }
+        original_send = engine.cm.send_message
+        attempts = {"count": 0}
+
+        async def fail_once(dest, message, message_type=""):
+            attempts["count"] += 1
+            if attempts["count"] == 1:
+                raise ConnectionError("simulated transient delivery failure")
+            await original_send(dest, message, message_type)
+
+        engine.cm.send_message = fail_once
+        await afas._ensure_connectivity(force=True)
+        assert not afas._announced_peers
+
+        await afas._ensure_connectivity(force=True)
+
+        assert afas._announced_peers
+        assert any(getattr(message, "action", "") == "recovery"
+                   for _, message in engine.cm.sent)
 
     asyncio.run(scenario())
 

@@ -33,8 +33,11 @@ def _finding(ftype, metric="accuracy", nodes=None, severity="warning", evidence=
 
 
 def _byz_evidence():
-    return [{"metric": "accuracy", "round": 5, "node_id": 1, "value": 0.20,
-             "detail": "last-round outlier, gap vs median -0.60"}]
+    return [
+        {"metric": "accuracy", "round": round_no, "node_id": 1, "value": 0.20,
+         "detail": "persistent outlier, gap vs median -0.60"}
+        for round_no in (4, 5)
+    ]
 
 
 def _audit_exec(algorithm="Krum", previous="FedAvg", round_=5, eid="aaa"):
@@ -68,6 +71,14 @@ def test_byzantine_suggests_krum_with_evidence():
     assert sugg["evidence"] == _byz_evidence()
     assert sugg["requires_confirm"] is True and sugg["auto"] is False
     assert cd["in_cooldown"] is False
+
+
+def test_suggestions_wait_for_completed_rounds_and_repeated_outliers():
+    byz = [_finding("byzantine_suspected", nodes=[1], evidence=_byz_evidence())]
+    assert suggest_aggregator(byz, "FedAvg", rounds_completed=0, audit_records=[])[0] is None
+    assert suggest_aggregator(byz, "FedAvg", rounds_completed=1, audit_records=[])[0] is None
+    one_round = [_finding("byzantine_suspected", nodes=[1], evidence=_byz_evidence()[:1])]
+    assert suggest_aggregator(one_round, "FedAvg", rounds_completed=6, audit_records=[])[0] is None
 
 
 def test_straggler_suggests_trimmedmean_and_byzantine_wins():
@@ -201,6 +212,128 @@ def test_operatorbus_hot_swap_uses_new_algorithm():
     assert bus._engine.config.participant["aggregator_args"]["algorithm"] == "Krum"
     assert isinstance(bus._engine._aggregator, FakeAgg) and calls.get("init") is True
     assert calls.get("algorithm") == "Krum"
+
+
+def test_operatorbus_defers_aggregator_swap_until_round_boundary():
+    """A mid-round command is queued; duplicates are idempotent and keep the barrier intact."""
+    from nebula.core import operatorbus as ob
+    from nebula.core.aggregation import aggregator as agg_mod
+    from nebula.core import engine as engine_mod
+    from nebula.core.engine import Engine
+    from nebula.core.utils.locker import Locker
+
+    calls = {}
+
+    class FakeAgg:
+        async def init(self):
+            calls["init"] = True
+
+    def fake_create(config=None, engine=None):
+        calls["algorithm"] = config.participant["aggregator_args"]["algorithm"]
+        return FakeAgg()
+
+    class FakeConfig:
+        participant = {"aggregator_args": {"algorithm": "FedAvg"}}
+
+    class FakeEngine:
+        def __init__(self):
+            self.config = FakeConfig()
+            self._aggregator = "OLD"
+            self._pending_aggregator_algorithm = None
+            self._round_in_process_lock = Locker("round", async_lock=True)
+
+    engine = FakeEngine()
+    bus = ob.OperatorBus.__new__(ob.OperatorBus)
+    bus._engine = engine
+    real = engine_mod.create_aggregator
+    engine_mod.create_aggregator = fake_create
+
+    async def run():
+        await engine._round_in_process_lock.acquire_async()
+        try:
+            first = await bus._do_select_aggregator({"algorithm": "Median"})
+            duplicate = await bus._do_select_aggregator({"algorithm": "Median"})
+            assert first[0] == duplicate[0] == "ok"
+            assert "scheduled" in first[1]
+            assert "already scheduled" in duplicate[1]
+            assert engine._pending_aggregator_algorithm == "Median"
+            assert engine.config.participant["aggregator_args"]["algorithm"] == "FedAvg"
+            assert engine._aggregator == "OLD" and not calls
+        finally:
+            await engine._round_in_process_lock.release_async()
+
+        await Engine._apply_pending_aggregator_change(engine)
+        assert engine._pending_aggregator_algorithm is None
+        assert engine.config.participant["aggregator_args"]["algorithm"] == "Median"
+        assert isinstance(engine._aggregator, FakeAgg)
+        assert calls == {"algorithm": "Median", "init": True}
+
+    try:
+        asyncio.run(run())
+    finally:
+        engine_mod.create_aggregator = real
+
+
+def test_aggregation_selector_queues_change_instead_of_swapping_mid_round(monkeypatch):
+    """Agent-driven changes must keep the active round's barrier instance stable."""
+    from types import SimpleNamespace
+
+    from nebula.core.engine import Engine
+    from nebula.core.situationalawareness.awareness.aggregationselector.aggregationselector import (
+        AggregationSelector,
+    )
+    from nebula.core.utils.locker import Locker
+
+    calls = {}
+
+    class FakeAggregator:
+        async def init(self):
+            calls["init"] = True
+
+    class PreviousAggregator:
+        async def stop(self):
+            calls["previous_stopped"] = True
+
+    config = SimpleNamespace(participant={"aggregator_args": {"algorithm": "FedAvg"}})
+    engine = SimpleNamespace(
+        config=config,
+        _aggregator=PreviousAggregator(),
+        _pending_aggregator_algorithm=None,
+        _round_in_process_lock=Locker("round", async_lock=True),
+    )
+    selector = AggregationSelector.__new__(AggregationSelector)
+    selector._beliefs = {}
+    selector._beliefs_lock = asyncio.Lock()
+    selector._sar = SimpleNamespace(sad=SimpleNamespace(engine=engine))
+
+    # The factory itself is synchronous in production; return a prepared fake
+    # instance while preserving that interface.
+    def create_aggregator(config=None, engine=None):
+        calls["algorithm"] = config.participant["aggregator_args"]["algorithm"]
+        return FakeAggregator()
+
+    monkeypatch.setattr("nebula.core.engine.create_aggregator", create_aggregator)
+
+    async def run():
+        await engine._round_in_process_lock.acquire_async()
+        try:
+            updates = {"peer": (object(), 1.0)}
+            returned = await selector._apply_selection("Median", updates)
+            assert returned is updates
+            assert engine._pending_aggregator_algorithm == "Median"
+            assert engine.config.participant["aggregator_args"]["algorithm"] == "FedAvg"
+            assert isinstance(engine._aggregator, PreviousAggregator)
+            assert not calls
+        finally:
+            await engine._round_in_process_lock.release_async()
+
+        await Engine._apply_pending_aggregator_change(engine)
+        assert engine._pending_aggregator_algorithm is None
+        assert engine.config.participant["aggregator_args"]["algorithm"] == "Median"
+        assert isinstance(engine._aggregator, FakeAggregator)
+        assert calls == {"algorithm": "Median", "init": True, "previous_stopped": True}
+
+    asyncio.run(run())
 
 
 def test_propose_and_reject_audit_trail():

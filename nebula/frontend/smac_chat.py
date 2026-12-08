@@ -55,6 +55,7 @@ from nebula.config.defaults import (
     SMAC_TIMEOUT_S,
 )
 from nebula.frontend.conversation import build_conversation_context
+from nebula.utils import scenario_docker_network_name, scenario_docker_participant_name
 
 DEFAULT_CHAT_MODEL = SMAC_CHAT_MODEL
 DEFAULT_CHAT_REASONING_EFFORT = SMAC_REASONING_EFFORT
@@ -1110,11 +1111,42 @@ def auto_pause_status(log_dir: str | None, scenario: str) -> dict[str, Any]:
         for rec in read_audit_tail(log_dir, scenario, limit=200):
             if rec.get("event") in ("auto_paused", "auto_resumed"):
                 last = rec
-        if last is None or last.get("event") != "auto_paused":
+        if last is None:
             return {"active": False}
         payload = last.get("payload") or {}
+        if last.get("event") == "auto_resumed":
+            return {
+                "active": False,
+                "resolved_suggestion_keys": payload.get("resolved_suggestion_keys", []) or [],
+            }
+        if last.get("event") != "auto_paused":
+            return {"active": False}
+        pending = payload.get("pending_suggestions", [])
+        if not pending:
+            # Legacy pause records kept the human-readable title and IDs but
+            # omitted the actionable card. Recover only an explicit
+            # aggregator transition; other actions need their original params.
+            recovered = []
+            for title in payload.get("suggestions", []) or []:
+                text = str(title or "")
+                if not text.startswith("Cambiar ") or "→" not in text:
+                    continue
+                source, target = text[len("Cambiar "):].split("→", 1)
+                source, target = source.strip(), target.strip()
+                if source and target and source != target:
+                    recovered.append({
+                        "id": f"recovered-aggregator-{source}-{target}",
+                        "kind": "select_aggregator",
+                        "params": {"node": "all", "algorithm": target},
+                        "title": text,
+                        "reason": "Sugerencia recuperada del registro de pausa.",
+                        "severity": "info",
+                        "requires_confirm": True,
+                    })
+            pending = recovered[:5]
         return {"active": True, "reason": payload.get("reason", ""),
-                "at": last.get("ts"), "suggestions": payload.get("suggestions", [])}
+                "at": last.get("ts"), "suggestions": payload.get("suggestions", []),
+                "pending_suggestions": pending}
     except Exception:
         return {"active": False}
 
@@ -1132,26 +1164,28 @@ def _query_db(db_path: str, query: str, args: tuple = ()) -> list[dict]:
         return rows
 
 
-def _container_states(controller_name: str, username: str, n_nodes: int) -> list[dict]:
+def _container_states(controller_name: str, username: str, scenario_name: str, n_nodes: int) -> list[dict]:
     """Container states of the scenario participants (best-effort, no hard dep)."""
     states = []
     try:
         import docker
 
         client = docker.from_env()
-        network_name = f"{controller_name}_{str(username).lower()}-nebula-net-scenario"
+        network_name = scenario_docker_network_name(controller_name, username, scenario_name)
         try:
             network = client.networks.get(network_name)
             attached = {c.name: c for c in network.containers}
         except Exception:
             attached = {}
         for idx in range(n_nodes):
-            suffix = f"-participant{idx}"
-            match = next((c for name, c in attached.items() if name.endswith(suffix)), None)
+            expected_name = scenario_docker_participant_name(controller_name, username, scenario_name, idx)
+            match = attached.get(expected_name)
             if match is None:
                 try:
-                    match = next(c for c in client.containers.list(all=True) if c.name.endswith(suffix))
+                    match = client.containers.get(expected_name)
                 except StopIteration:
+                    match = None
+                except Exception:
                     match = None
             if match is None:
                 states.append({"node": str(idx), "state": "not_found"})
@@ -1743,6 +1777,24 @@ def _neighbors_by_node(scenario_json: dict[str, Any]) -> dict[str, list[str]]:
     return out
 
 
+def _drop_contradictory_rejections(
+    suggestions: list[dict], rejected: list[dict],
+) -> list[dict]:
+    """Hide a rejection when the same policy trigger/action was approved."""
+    proposed_pairs = set()
+    for suggestion in suggestions or []:
+        params = suggestion.get("params") or {}
+        change = params.get("change") or {}
+        trigger, kind = params.get("trigger"), change.get("kind")
+        if trigger and kind:
+            proposed_pairs.add((str(trigger), str(kind)))
+    return [
+        rejection for rejection in rejected or []
+        if (str(rejection.get("trigger") or ""),
+            str((rejection.get("change") or {}).get("kind") or "")) not in proposed_pairs
+    ]
+
+
 def build_panel_state(
     config_dir: str | None,
     log_dir: str | None,
@@ -1806,6 +1858,8 @@ def build_panel_state(
     findings = list(context.get("findings", []) or metrics_summary.get("findings", []) or [])
     return {
         "scenario": scenario_name,
+        "synthetic": bool(context.get("synthetic_demo")),
+        "synthetic_label": context.get("synthetic_label"),
         "status": status,
         "config": context.get("config", {}),
         "round": max_round,
@@ -1856,6 +1910,11 @@ def build_chat_context(
 ) -> dict[str, Any]:
     """Build the compact federation snapshot sent to the LLM with each message."""
     context: dict[str, Any] = {"scenario": scenario_name}
+    from nebula.frontend.metrics import synthetic
+
+    if synthetic.is_synthetic(scenario_name):
+        # Escenario demo: contexto autocontenido y marcado como sintético.
+        return synthetic.chat_context(scenario_name, username)
     global _read_json_file
     if "_read_json_file" not in globals() or not callable(globals().get("_read_json_file")):
         def _read_json_file(path: str) -> dict | None:
@@ -1906,7 +1965,7 @@ def build_chat_context(
         n_nodes = int(context["config"].get("n_nodes") or 0)
     except (TypeError, ValueError):
         n_nodes = 0
-    context["containers"] = _container_states(controller_name, username, n_nodes)
+    context["containers"] = _container_states(controller_name, username, scenario_name, n_nodes)
     context["recent_decisions"] = _recent_decisions(log_dir, scenario_name)
     # Training metrics digest (TensorBoard via MetricsService, best-effort).
     # This is what grounds accuracy/loss claims; without it the LLM must say
@@ -2032,6 +2091,9 @@ def build_chat_context(
                         arch_sugg.append(s)
                         seen_ids.add(s.get("id"))
                 arch_rej = list(arch_rej) + list(f2_rej)
+                # The policy paths can evaluate the same finding
+                # independently; suppress only a matching action verdict.
+                arch_rej = _drop_contradictory_rejections(arch_sugg, arch_rej)
             except Exception as e:
                 logging.warning(f"SMAC-Chat | suggest_from_findings failed ({scenario_name}): {e}")
             context["architecture"] = {
@@ -2193,21 +2255,25 @@ def _docker_client():
     return docker.from_env()
 
 
-def execute_pause_node(scenario_user: str, controller_name: str, node: str, pause: bool) -> dict[str, Any]:
+def execute_pause_node(
+    scenario_name: str, scenario_user: str, controller_name: str, node: str, pause: bool
+) -> dict[str, Any]:
     """Freeze/unfreeze a participant container (Docker pause = instant, lossless)."""
-    suffix = f"-participant{node}"
     try:
         client = _docker_client()
-        network_name = f"{controller_name}_{str(scenario_user).lower()}-nebula-net-scenario"
+        network_name = scenario_docker_network_name(controller_name, scenario_user, scenario_name)
+        expected_name = scenario_docker_participant_name(controller_name, scenario_user, scenario_name, node)
         candidates: list = []
         try:
             network = client.networks.get(network_name)
-            candidates = [c for c in network.containers if c.name.endswith(suffix)]
+            candidates = [c for c in network.containers if c.name == expected_name]
         except Exception:
             candidates = []
         if not candidates:
-            matches = [c for c in client.containers.list(all=True) if c.name.endswith(suffix)]
-            candidates = matches[:1]
+            try:
+                candidates = [client.containers.get(expected_name)]
+            except Exception:
+                candidates = []
         if not candidates:
             return {"ok": False, "detail": f"container for node {node} not found"}
         container = candidates[0]
@@ -2951,7 +3017,7 @@ async def execute_action(
     username = record["username"]
     action_id = record.get("id")
     if kind == "pause_node":
-        res = execute_pause_node(username, controller_name, str(params.get("node", "")), True)
+        res = execute_pause_node(scenario, username, controller_name, str(params.get("node", "")), True)
         if isinstance(res, dict) and res.get("ok"):
             try:
                 save_decision_memory_entry(log_dir, scenario, {"suggestion_id": action_id, "kind": kind, "node": params.get("node"), "decision": "executed"})
@@ -2959,7 +3025,7 @@ async def execute_action(
                 pass
         return res
     if kind == "resume_node":
-        res = execute_pause_node(username, controller_name, str(params.get("node", "")), False)
+        res = execute_pause_node(scenario, username, controller_name, str(params.get("node", "")), False)
         if isinstance(res, dict) and res.get("ok"):
             try:
                 save_decision_memory_entry(log_dir, scenario, {"suggestion_id": action_id, "kind": kind, "node": params.get("node"), "decision": "executed"})

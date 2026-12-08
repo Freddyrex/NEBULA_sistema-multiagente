@@ -291,6 +291,32 @@ class OperatorBus:
         previous = engine.config.participant["aggregator_args"]["algorithm"]
         if previous == algorithm:
             return "ok", f"already using {algorithm}"
+
+        pending = getattr(engine, "_pending_aggregator_algorithm", None)
+        if pending:
+            if pending == algorithm:
+                return "ok", f"{algorithm} change already scheduled for the next round boundary"
+            return "error", f"{pending} is already scheduled for the next round boundary"
+
+        round_lock = getattr(engine, "_round_in_process_lock", None)
+        if round_lock is not None and await round_lock.locked_async():
+            # Do not replace a round-scoped aggregator while its update barrier
+            # is waiting. The engine applies this request before the next round.
+            engine._pending_aggregator_algorithm = algorithm
+            return "ok", f"{algorithm} scheduled for the next round boundary"
+
+        if round_lock is not None:
+            # Close the race where a round starts after the locked check above.
+            async with round_lock:
+                pending = getattr(engine, "_pending_aggregator_algorithm", None)
+                if pending and pending != algorithm:
+                    return "error", f"{pending} is already scheduled for the next round boundary"
+                engine._pending_aggregator_algorithm = algorithm
+                await engine._apply_pending_aggregator_change()
+            if engine.config.participant["aggregator_args"].get("algorithm") != algorithm:
+                return "error", f"could not apply aggregator change to {algorithm}"
+            return "ok", f"aggregator changed at round boundary: {previous} -> {algorithm}"
+
         engine.config.participant["aggregator_args"]["algorithm"] = algorithm
         from nebula.core.aggregation.aggregator import create_aggregator
 

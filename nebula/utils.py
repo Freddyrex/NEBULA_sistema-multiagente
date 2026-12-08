@@ -1,8 +1,48 @@
 import logging
 import os
+import re
 import socket
 
 import docker
+
+
+def scenario_docker_network_name(controller_name: str, username: str, scenario_name: str) -> str:
+    """Return the Docker network name isolated to one scenario."""
+    scenario = re.sub(r"[^A-Za-z0-9_-]", "_", str(scenario_name)).strip("_-") or "scenario"
+    controller = re.sub(r"[^A-Za-z0-9_.-]", "_", str(controller_name))
+    user = re.sub(r"[^A-Za-z0-9_.-]", "_", str(username)).lower()
+    return f"{controller}_{user}-nebula-net-scenario-{scenario}"
+
+
+def scenario_docker_network_prefix(controller_name: str, username: str) -> str:
+    """Return the Docker network prefix for all scenarios owned by a user."""
+    controller = re.sub(r"[^A-Za-z0-9_.-]", "_", str(controller_name))
+    user = re.sub(r"[^A-Za-z0-9_.-]", "_", str(username)).lower()
+    return f"{controller}_{user}-nebula-net-scenario-"
+
+
+def scenario_docker_participant_user_prefix(controller_name: str, username: str) -> str:
+    """Return the participant-container prefix for all scenarios owned by a user."""
+    controller = re.sub(r"[^A-Za-z0-9_.-]", "_", str(controller_name))
+    user = re.sub(r"[^A-Za-z0-9_.-]", "_", str(username)).lower()
+    return f"{controller}_{user}-scenario-"
+
+
+def scenario_docker_participant_prefix(
+    controller_name: str, username: str, scenario_name: str
+) -> str:
+    """Return the container-name prefix for one scenario's participants."""
+    scenario = re.sub(r"[^A-Za-z0-9_-]", "_", str(scenario_name)).strip("_-") or "scenario"
+    controller = re.sub(r"[^A-Za-z0-9_.-]", "_", str(controller_name))
+    user = re.sub(r"[^A-Za-z0-9_.-]", "_", str(username)).lower()
+    return f"{controller}_{user}-scenario-{scenario}-participant"
+
+
+def scenario_docker_participant_name(
+    controller_name: str, username: str, scenario_name: str, participant_idx: str | int
+) -> str:
+    """Return the exact Docker container name for one participant."""
+    return f"{scenario_docker_participant_prefix(controller_name, username, scenario_name)}{participant_idx}"
 
 
 class FileUtils:

@@ -141,6 +141,10 @@ class Engine:
         self.federation_ready_lock = Locker(name="federation_ready_lock", async_lock=True)
         self.round_lock = Locker(name="round_lock", async_lock=True)
         self._round_in_process_lock = Locker("round_in_process_lock", async_lock=True)
+        # Operator changes that replace round-scoped components must be applied
+        # between rounds. Swapping the aggregator while a round awaits updates
+        # can strand that barrier on the old aggregator instance.
+        self._pending_aggregator_algorithm = None
         self.config.reload_config_file()
 
         self._cm = CommunicationsManager(engine=self)
@@ -151,6 +155,9 @@ class Engine:
         self._network_monitor = NetworkMonitor(self)
         self._afas = AggregatorFailoverManager(self, self._network_monitor)
         self._afas_leadership_hold_until = None
+        # SDFL declares the federation up front. Keep runtime exclusions so a
+        # disconnected/expelled participant is not re-added to every barrier.
+        self._excluded_federation_nodes: set[str] = set()
 
         print_msg_box(
             msg=f"Name {self.name}\nRole: {self._role_behavior.get_role_name()}",
@@ -228,6 +235,50 @@ class Engine:
     def afas(self):
         """Dynamic Aggregator Failover Manager (AFAS)"""
         return self._afas
+
+    async def _apply_pending_aggregator_change(self):
+        """Hot-swap a queued aggregator after the previous round has ended.
+
+        The caller holds ``_round_in_process_lock`` so the old aggregator is
+        no longer servicing that round's update barrier.
+        """
+        algorithm = self._pending_aggregator_algorithm
+        if not algorithm:
+            return
+
+        aggregator_args = self.config.participant["aggregator_args"]
+        previous = aggregator_args.get("algorithm")
+        if previous == algorithm:
+            self._pending_aggregator_algorithm = None
+            return
+
+        aggregator_args["algorithm"] = algorithm
+        try:
+            new_aggregator = create_aggregator(config=self.config, engine=self)
+            await new_aggregator.init()
+        except Exception:
+            aggregator_args["algorithm"] = previous
+            logging.exception(
+                "OperatorBus | deferred aggregator change failed: %s -> %s",
+                previous,
+                algorithm,
+            )
+            self._pending_aggregator_algorithm = None
+            return
+
+        previous_aggregator = self._aggregator
+        stop_previous = getattr(previous_aggregator, "stop", None)
+        if callable(stop_previous):
+            try:
+                await stop_previous()
+            except Exception:
+                # A stale subscriber is noisy but should not prevent the new
+                # round-scoped aggregator from taking over at this boundary.
+                logging.exception("OperatorBus | could not retire previous aggregator")
+
+        self._aggregator = new_aggregator
+        self._pending_aggregator_algorithm = None
+        logging.info("OperatorBus | aggregator changed at round boundary: %s -> %s", previous, algorithm)
 
     def get_aggregator_type(self):
         return type(self.aggregator)
@@ -327,6 +378,7 @@ class Engine:
 
     def get_sdfl_expected_trainers(self) -> set[str]:
         nodes = self.config.participant.get("trust_args", {}).get("scenario", {}).get("nodes", {})
+        excluded = getattr(self, "_excluded_federation_nodes", set())
         expected_nodes = set()
         roles_to_include = {"trainer", "aggregator", "trainer_aggregator", "malicious"}
 
@@ -338,7 +390,7 @@ class Engine:
                 continue
 
             addr = f"{ip}:{port}"
-            if addr != self.addr:
+            if addr != self.addr and addr not in excluded:
                 expected_nodes.add(addr)
 
         return expected_nodes
@@ -518,6 +570,7 @@ class Engine:
 
     async def _connection_connect_callback(self, source, message):
         logging.info(f"🔗  handle_connection_message | Trigger | Received connection message from {source}")
+        getattr(self, "_excluded_federation_nodes", set()).discard(source)
         current_connections = await self.cm.get_addrs_current_connections(myself=True)
         if source not in current_connections:
             logging.info(f"🔗  handle_connection_message | Trigger | Connecting to {source}")
@@ -525,8 +578,15 @@ class Engine:
 
     async def _connection_disconnect_callback(self, source, message):
         logging.info(f"🔗  handle_connection_message | Trigger | Received disconnection message from {source}")
+        self._excluded_federation_nodes.add(source)
         self._network_monitor.note_disconnection(source)
         await self.cm.disconnect(source, mutual_disconnection=False)
+        # A disconnect during an active aggregation must update that round's
+        # barrier too. Updating only the engine's membership would leave the
+        # current aggregator waiting forever for this peer's model update.
+        await EventManager.get_instance().publish_node_event(
+            UpdateNeighborEvent(source, removed=True)
+        )
 
     async def _federation_federation_ready_callback(self, source, message):
         logging.info(f"📝  handle_federation_message | Trigger | Received ready federation message from {source}")
@@ -1189,6 +1249,7 @@ class Engine:
                 logging.info(f"⏸️  Node paused by operator, waiting at round {self.round}...")
                 await asyncio.sleep(5)
             async with self._round_in_process_lock:
+                await self._apply_pending_aggregator_change()
                 current_time = time.time()
                 print_msg_box(
                     msg=f"Round {self.round} of {self.total_rounds - 1} started (max. {self.total_rounds} rounds)",

@@ -936,6 +936,9 @@ class Deployer:
             "NEBULA_PRODUCTION": self.production,
             "NEBULA_ADVANCED_ANALYTICS": self.advanced_analytics,
             "NEBULA_FRONTEND_LOG": "/nebula/app/logs/frontend.log",
+            # Keep opt-in synthetic dashboard projections available in the
+            # frontend container when enabled by the host environment.
+            "NEBULA_DEMO_DATA": os.environ.get("NEBULA_DEMO_DATA", "0"),
             "NEBULA_LOGS_DIR": "/nebula/app/logs/",
             "NEBULA_CONFIG_DIR": "/nebula/app/config/",
             "NEBULA_CERTS_DIR": "/nebula/app/certs/",

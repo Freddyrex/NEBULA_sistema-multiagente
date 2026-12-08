@@ -218,6 +218,15 @@ body {
 .nb-chat__status[data-state="busy"] { background: var(--nb-coral-400); }
 .nb-chat__status[data-state="offline"] { background: var(--nb-error); }
 .nb-chat__head strong { flex: 1; font-weight: 500; font-size: 14px; }
+.nb-chat__auto {
+  flex: none; padding: 3px 7px; border: 1px solid rgba(255, 255, 255, .35);
+  border-radius: 999px; background: transparent; color: var(--nb-on-dark);
+  font: inherit; font-size: 11px; line-height: 1.2; cursor: pointer;
+}
+.nb-chat__auto[aria-pressed="true"] { background: var(--nb-ok); border-color: var(--nb-ok); color: #fff; }
+.nb-chat__auto:hover { background: rgba(255, 255, 255, .12); }
+.nb-chat__auto[aria-pressed="true"]:hover { background: var(--nb-ok); }
+.nb-chat__auto[hidden] { display: none; }
 .nb-chat__close { background: none; border: 0; color: var(--nb-on-dark); font-size: 20px; cursor: pointer; line-height: 1; }
 .nb-chat__dock {
   background: none; border: 0; color: var(--nb-on-dark); font-size: 15px;

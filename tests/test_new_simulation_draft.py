@@ -157,7 +157,8 @@ def test_accept_creates_draft_and_keeps_paused():
         deps = _deps(tmp)
         maybe_auto_pause(deps, "demo", {"scenario": "demo", "status": "running",
                                         "nodes": [{"idx": "0", "state": "running"}],
-                                        "suggestions": [{"id": "arch-1", "title": "x"}],
+                                        "suggestions": [{"id": "arch-1", "kind": "propose_architecture_change",
+                                                         "title": "x"}],
                                         "architecture": {"suggestions": []}})
         ok, reason, rec = None, None, None
         st, rec = handle_propose(deps, _admin(), "demo", "propose_new_simulation",
@@ -259,7 +260,8 @@ def test_reject_resumes_and_viewer_forbidden(monkeypatch):
         deps = _deps(tmp)
         maybe_auto_pause(deps, "demo", {"scenario": "demo", "status": "running",
                                         "nodes": [{"idx": "0", "state": "running"}],
-                                        "suggestions": [{"id": "arch-1", "title": "x"}],
+                                        "suggestions": [{"id": "arch-1", "kind": "propose_architecture_change",
+                                                         "title": "x"}],
                                         "architecture": {"suggestions": []}})
         st, rec = handle_propose(deps, _admin(), "demo", "propose_new_simulation",
                                  {"parent": "demo",

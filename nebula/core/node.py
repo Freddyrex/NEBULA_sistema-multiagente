@@ -33,6 +33,7 @@ from nebula.core.datasets.breast_cancer.breast_cancer import BreastCancerPartiti
 from nebula.core.datasets.mnist.mnist import MNISTPartitionHandler
 from nebula.core.datasets.nebuladataset import NebulaPartition
 from nebula.core.models.cifar10.cnn import CIFAR10ModelCNN
+from nebula.core.models.cifar10.mlp import CIFAR10ModelMLP
 from nebula.core.models.cifar10.cnnV2 import CIFAR10ModelCNN_V2
 from nebula.core.models.cifar10.cnnV3 import CIFAR10ModelCNN_V3
 from nebula.core.models.cifar10.fastermobilenet import FasterMobileNet
@@ -162,7 +163,9 @@ async def main(config: Config):
     elif dataset_name == "CIFAR10":
         batch_size = 32
         handler = CIFAR10PartitionHandler
-        if model_name == "ResNet9":
+        if model_name == "MLP":
+            model = CIFAR10ModelMLP()
+        elif model_name == "ResNet9":
             model = CIFAR10ModelResNet(classifier="resnet9")
         elif model_name == "fastermobilenet":
             model = FasterMobileNet()

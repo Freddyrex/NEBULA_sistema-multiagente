@@ -1,0 +1,3128 @@
+{
+  ".claude/settings.json": {
+    "mtime": 1796175437.116753,
+    "seen": 1796482305.3613155,
+    "ast_hash": "311c49b40df64bdcfcd1d4ac02e8b52b",
+    "semantic_hash": ""
+  },
+  ".github/actions/setup-env/action.yml": {
+    "mtime": 1793395431.1670613,
+    "seen": 1796482305.3613443,
+    "ast_hash": "80bd9e8b664b062b792ef2918545bb3e",
+    "semantic_hash": ""
+  },
+  ".github/workflows/ci.yml": {
+    "mtime": 1796522299.563896,
+    "seen": 1796522318.8058956,
+    "ast_hash": "bf0c4b4e7866a7718a7c8419e87eadd2",
+    "semantic_hash": ""
+  },
+  ".github/workflows/documentation.yml": {
+    "mtime": 1793395431.1670613,
+    "seen": 1796482305.3613627,
+    "ast_hash": "7a8b62e57445fd35f263aaa01f143a46",
+    "semantic_hash": ""
+  },
+  ".github/workflows/main.yml": {
+    "mtime": 1793395431.1670613,
+    "seen": 1796482305.3613677,
+    "ast_hash": "8b3c3b27a31f3de0d65fb4d399be5f59",
+    "semantic_hash": ""
+  },
+  ".github/workflows/on-release.yml": {
+    "mtime": 1793395431.1670613,
+    "seen": 1796482305.3613725,
+    "ast_hash": "ae3cbfe7ed0d003efff80799887fcb7c",
+    "semantic_hash": ""
+  },
+  ".github/workflows/url-health.yml": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.361377,
+    "ast_hash": "63d41c9fdcb4e66cecac82e93b25e897",
+    "semantic_hash": ""
+  },
+  ".pre-commit-config.yaml": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3613813,
+    "ast_hash": "16b00ca322508ebe62fabac1a6e5ae42",
+    "semantic_hash": ""
+  },
+  "app/__init__.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.361385,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "app/deployer.py": {
+    "mtime": 1796677551.265387,
+    "seen": 1796677556.8982055,
+    "ast_hash": "37428f8cdd2a533b548a35de9405b724",
+    "semantic_hash": ""
+  },
+  "app/main.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3613927,
+    "ast_hash": "f7f356f37867fee9444921b88fbd1632",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/css/toc.css": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3613982,
+    "ast_hash": "6f396f1e0b404a1aadae2f89b2f1d779",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/js/toc.js": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3614025,
+    "ast_hash": "c3be1e910b7b777e9dd1038144115342",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/static/custom.css": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3614054,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "docs/mkdocs.yml": {
+    "mtime": 1792011881.6070142,
+    "seen": 1796482305.361409,
+    "ast_hash": "d8c57927ec785937a9bdee017ac79717",
+    "semantic_hash": ""
+  },
+  "docs/scripts/gen_ref_pages.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.361412,
+    "ast_hash": "92b351d26da5f201379a52d5af35b367",
+    "semantic_hash": ""
+  },
+  "nebula/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3614151,
+    "ast_hash": "0cc17e2e6dc38b51a5c4bf74a85257fb",
+    "semantic_hash": ""
+  },
+  "nebula/addons/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.361419,
+    "ast_hash": "640551aaa1607e21bd6a7d01c3100c2a",
+    "semantic_hash": ""
+  },
+  "nebula/addons/attacks/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3614228,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/addons/attacks/attacks.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3614259,
+    "ast_hash": "3cc462d1cf9d9d425704d07198395e35",
+    "semantic_hash": ""
+  },
+  "nebula/addons/attacks/communications/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3614292,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/addons/attacks/communications/communicationattack.py": {
+    "mtime": 1795588284.1875067,
+    "seen": 1796482305.361433,
+    "ast_hash": "a7c62b21932c99b584a0e93ee309f253",
+    "semantic_hash": ""
+  },
+  "nebula/addons/attacks/communications/delayerattack.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3614368,
+    "ast_hash": "91eaa56373271da58cdaa2be9c82e956",
+    "semantic_hash": ""
+  },
+  "nebula/addons/attacks/communications/floodingattack.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3614407,
+    "ast_hash": "1156613416277bafff8ab8910d91e9ce",
+    "semantic_hash": ""
+  },
+  "nebula/addons/attacks/dataset/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.361444,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/addons/attacks/dataset/datapoison.py": {
+    "mtime": 1793374365.800754,
+    "seen": 1796482305.3614483,
+    "ast_hash": "8bcda71bee03746e36ed9e2432e3876e",
+    "semantic_hash": ""
+  },
+  "nebula/addons/attacks/dataset/datasetattack.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3614519,
+    "ast_hash": "c68edcf307b0d7f3b645c446fab5dd9f",
+    "semantic_hash": ""
+  },
+  "nebula/addons/attacks/dataset/labelflipping.py": {
+    "mtime": 1793374365.800754,
+    "seen": 1796482305.361455,
+    "ast_hash": "9fe19330dd66d84b8fb8102276a9194c",
+    "semantic_hash": ""
+  },
+  "nebula/addons/attacks/model/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.361458,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/addons/attacks/model/gllneuroninversion.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3614619,
+    "ast_hash": "7946c835fdcd5e0cbcf1e1a86028cf9b",
+    "semantic_hash": ""
+  },
+  "nebula/addons/attacks/model/modelattack.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3614655,
+    "ast_hash": "3667f72bc07ff59f0fdf4a7bf5981952",
+    "semantic_hash": ""
+  },
+  "nebula/addons/attacks/model/modelpoison.py": {
+    "mtime": 1793374365.8047543,
+    "seen": 1796482305.3614686,
+    "ast_hash": "01fbaab3f41c47c48d817046411cd7cd",
+    "semantic_hash": ""
+  },
+  "nebula/addons/attacks/model/swappingweights.py": {
+    "mtime": 1793374365.8047543,
+    "seen": 1796482305.3614724,
+    "ast_hash": "1a0384abf99d83b5b2b493bb707ef4de",
+    "semantic_hash": ""
+  },
+  "nebula/addons/defenses/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3614752,
+    "ast_hash": "030f0b407de3bab4b2f0a0cf6a3dca01",
+    "semantic_hash": ""
+  },
+  "nebula/addons/defenses/adversarial_training/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3614793,
+    "ast_hash": "b83b2b3f88dea5adb61d36b38311b5a5",
+    "semantic_hash": ""
+  },
+  "nebula/addons/defenses/adversarial_training/base.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.361483,
+    "ast_hash": "41fbc33991eb127ea70f91168575114f",
+    "semantic_hash": ""
+  },
+  "nebula/addons/defenses/adversarial_training/config.py": {
+    "mtime": 1793374365.8047543,
+    "seen": 1796482305.3614867,
+    "ast_hash": "66f830283d14278feee45ec900ff83b0",
+    "semantic_hash": ""
+  },
+  "nebula/addons/defenses/adversarial_training/defense.py": {
+    "mtime": 1793374365.8047543,
+    "seen": 1796482305.36149,
+    "ast_hash": "a186d44ef57bc86e33b79707bbbbd437",
+    "semantic_hash": ""
+  },
+  "nebula/addons/defenses/adversarial_training/image.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3614938,
+    "ast_hash": "2056027beac0689ff4924b9a3c1921a4",
+    "semantic_hash": ""
+  },
+  "nebula/addons/defenses/adversarial_training/logging.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3614972,
+    "ast_hash": "a77ba0632a2ede5a6f6b6ad1c78c0d7b",
+    "semantic_hash": ""
+  },
+  "nebula/addons/defenses/adversarial_training/tabular.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.361501,
+    "ast_hash": "d561264b3dbbadb88b493f36c29fa30e",
+    "semantic_hash": ""
+  },
+  "nebula/addons/defenses/feature_squeezing.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3615043,
+    "ast_hash": "6367e87d6781fd7e7c903f050efea728",
+    "semantic_hash": ""
+  },
+  "nebula/addons/env.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3615072,
+    "ast_hash": "f3b4aa8d2fe17cae03f10dabfa4af968",
+    "semantic_hash": ""
+  },
+  "nebula/addons/functions.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3615134,
+    "ast_hash": "d20c224b7f4e66bd6da0bf1276d831e1",
+    "semantic_hash": ""
+  },
+  "nebula/addons/gps/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.361641,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/addons/gps/gpsmodule.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3616462,
+    "ast_hash": "702173b7bdd61eb2ce7082e45d3652b5",
+    "semantic_hash": ""
+  },
+  "nebula/addons/gps/nebulagps.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.36165,
+    "ast_hash": "aa6cac3021070efbd2277bae3d71f50b",
+    "semantic_hash": ""
+  },
+  "nebula/addons/mobility.py": {
+    "mtime": 1792010668.392254,
+    "seen": 1796482305.361655,
+    "ast_hash": "b39acc73ef29bf4a7d0a4fb01f5d4431",
+    "semantic_hash": ""
+  },
+  "nebula/addons/networksimulation/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3616583,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/addons/networksimulation/nebulanetworksimulator.py": {
+    "mtime": 1795752802.1569068,
+    "seen": 1796482305.3616614,
+    "ast_hash": "233ccb94a07eb7ce04d9674dc78b60f3",
+    "semantic_hash": ""
+  },
+  "nebula/addons/networksimulation/networksimulator.py": {
+    "mtime": 1792010668.392254,
+    "seen": 1796482305.3616645,
+    "ast_hash": "4de8ed286ed02b9c21d61e9f6b59d5dd",
+    "semantic_hash": ""
+  },
+  "nebula/addons/reporter.py": {
+    "mtime": 1794437390.2697115,
+    "seen": 1796482305.3616683,
+    "ast_hash": "533fe684765537f28db816dfa5716bc8",
+    "semantic_hash": ""
+  },
+  "nebula/addons/reputation/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.361671,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/addons/reputation/reputation.py": {
+    "mtime": 1793374365.8047543,
+    "seen": 1796482305.3616743,
+    "ast_hash": "2bd6d6e5894f2c21e36f5900cf3ad2bd",
+    "semantic_hash": ""
+  },
+  "nebula/addons/topologymanager.py": {
+    "mtime": 1795746320.6184254,
+    "seen": 1796482305.3616774,
+    "ast_hash": "d8e5af7dcd414418397c99b09b6cf37e",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3616803,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/cfl_factsheet.py": {
+    "mtime": 1793374365.8047543,
+    "seen": 1796482305.361684,
+    "ast_hash": "f78c50380a6fcb19c31f4eb59d4c1b93",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/configs/eval_metrics_cfl.json": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.361688,
+    "ast_hash": "acb221c405adbf0f144f8ad440baaaeb",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/configs/eval_metrics_cfl_images.json": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.361691,
+    "ast_hash": "acb221c405adbf0f144f8ad440baaaeb",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/configs/eval_metrics_cfl_tabular.json": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3616939,
+    "ast_hash": "b1d10d007ddb992fd3f7fc149e6072ce",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/configs/eval_metrics_dfl.json": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.361697,
+    "ast_hash": "235101a97466ede3403bd8e1b8b8c79f",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/configs/eval_metrics_dfl_images.json": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3616998,
+    "ast_hash": "235101a97466ede3403bd8e1b8b8c79f",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/configs/eval_metrics_dfl_tabular.json": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.361703,
+    "ast_hash": "3458e2b43ab2ad3d4df33e50f48fd150",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/configs/factsheet_template_cfl.json": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.361706,
+    "ast_hash": "4d79f2a4c387f6997ed7c6a4921de2f7",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/configs/factsheet_template_cfl_images.json": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.361709,
+    "ast_hash": "4d79f2a4c387f6997ed7c6a4921de2f7",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/configs/factsheet_template_cfl_tabular.json": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3617122,
+    "ast_hash": "7d8867499c33c7acdc2a434a094e59bf",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/configs/factsheet_template_dfl.json": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3617156,
+    "ast_hash": "844a8450ed7bb1eb953225cfb034eb8b",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/configs/factsheet_template_dfl_images.json": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3617184,
+    "ast_hash": "844a8450ed7bb1eb953225cfb034eb8b",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/configs/factsheet_template_dfl_tabular.json": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3617215,
+    "ast_hash": "3fcd0b03d6d454a6cf5043b55db34763",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/dfl_factsheet.py": {
+    "mtime": 1793374365.8047543,
+    "seen": 1796482305.3617249,
+    "ast_hash": "de26ede6e2aff641fef8ff07382237a9",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/factsheet_common.py": {
+    "mtime": 1793374365.8047543,
+    "seen": 1796482305.361728,
+    "ast_hash": "868b833492124302e8e5f49660644b69",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/factsheet_populators.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3617308,
+    "ast_hash": "84fb8d1ee2d6056f256842286880e1e7",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/graphics.py": {
+    "mtime": 1793374365.8087542,
+    "seen": 1796482305.3617344,
+    "ast_hash": "0a520f9e458fc2a11420a95801e8b6ea",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/helpers/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3617373,
+    "ast_hash": "60ee08122ae8a891adca69445695021e",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/helpers/csv_io.py": {
+    "mtime": 1793374365.8087542,
+    "seen": 1796482305.3617404,
+    "ast_hash": "8e87e5a4594a8099302704a7421e9624",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/helpers/data_distribution.py": {
+    "mtime": 1793374365.8087542,
+    "seen": 1796482305.3617435,
+    "ast_hash": "e5ca895d3f64994014cda2cd71b1ab8c",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/helpers/explainability.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3617458,
+    "ast_hash": "56feaedd8e64164169623bb808764314",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/helpers/factsheet_values.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3617494,
+    "ast_hash": "f950a61ae7262b16e731f31a83380055",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/helpers/model_quality.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3617523,
+    "ast_hash": "f49e98d1d73e221419f4d9a57880ea91",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/helpers/privacy.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3617575,
+    "ast_hash": "e85a23bb597a08e4779d01b52d75eabb",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/helpers/robustness.py": {
+    "mtime": 1793374365.8087542,
+    "seen": 1796482305.361761,
+    "ast_hash": "4fe481facb7f2011e042c42e02c11e2e",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/helpers/scenario_metrics.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3617642,
+    "ast_hash": "8fede91170ce79483b28961ccd151b90",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/helpers/scoring.py": {
+    "mtime": 1793374365.8087542,
+    "seen": 1796482305.3617678,
+    "ast_hash": "8f59c1e10ae20ae602474c29e91f37b1",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/helpers/trust_reports.py": {
+    "mtime": 1793374365.8087542,
+    "seen": 1796482305.361771,
+    "ast_hash": "fe128830189f039f48c2af6cf4b69fac",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/metric.py": {
+    "mtime": 1793374365.8087542,
+    "seen": 1796482305.3617744,
+    "ast_hash": "cf832230a6c8a23c5a08cc20b29fa25b",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/per_round_metrics.py": {
+    "mtime": 1793374365.8087542,
+    "seen": 1796482305.3617773,
+    "ast_hash": "da109ea396d5c3aa81bc97c891c5b139",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/pillar.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.361783,
+    "ast_hash": "61b339513f4bfb721ab7d290c8882114",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/trustworthiness.py": {
+    "mtime": 1793374365.8087542,
+    "seen": 1796482305.3617861,
+    "ast_hash": "5ba3f49233bd1a5271ff460a95866c02",
+    "semantic_hash": ""
+  },
+  "nebula/addons/trustworthiness/weights.py": {
+    "mtime": 1793374365.8087542,
+    "seen": 1796482305.3617895,
+    "ast_hash": "063748ec2d6550ea0c21ed3308bfdc9a",
+    "semantic_hash": ""
+  },
+  "nebula/addons/waf/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3617926,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/addons/waf/grafana/automatic.yml": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3617964,
+    "ast_hash": "34be9107d4eabd3ab3c7e539ec94becb",
+    "semantic_hash": ""
+  },
+  "nebula/addons/waf/grafana/dashboard.json": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3617992,
+    "ast_hash": "bd22c0ad923db2811f7537d5e1d2b39d",
+    "semantic_hash": ""
+  },
+  "nebula/addons/waf/grafana/dashboard_config.yml": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.361802,
+    "ast_hash": "ce3a9cab9b46321d7f036a66105e6866",
+    "semantic_hash": ""
+  },
+  "nebula/addons/waf/loki-config.yml": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3618047,
+    "ast_hash": "ecd9743b79ff29b421c707f563369979",
+    "semantic_hash": ""
+  },
+  "nebula/addons/waf/promtail-config.yml": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3618083,
+    "ast_hash": "463e404cce3f599dd14adfc84873bec1",
+    "semantic_hash": ""
+  },
+  "nebula/agentic/__init__.py": {
+    "mtime": 1793133093.233131,
+    "seen": 1796482305.3618119,
+    "ast_hash": "0932c13b944e6768c33893496b84e7aa",
+    "semantic_hash": ""
+  },
+  "nebula/agentic/agents.py": {
+    "mtime": 1793135039.6400404,
+    "seen": 1796482305.361815,
+    "ast_hash": "3b3d0297d57e7373fa35f146a561fc0b",
+    "semantic_hash": ""
+  },
+  "nebula/agentic/config.py": {
+    "mtime": 1793134403.226323,
+    "seen": 1796482305.361818,
+    "ast_hash": "852e482a646dea4c86ed7dcf31ea6245",
+    "semantic_hash": ""
+  },
+  "nebula/agentic/context.py": {
+    "mtime": 1793133861.2601402,
+    "seen": 1796482305.3618207,
+    "ast_hash": "eef3d3f445ec769b1b475ad9e62cf866",
+    "semantic_hash": ""
+  },
+  "nebula/agentic/guardrails.py": {
+    "mtime": 1793134987.6499436,
+    "seen": 1796482305.36184,
+    "ast_hash": "6b31088d90cb5e6031fdf501949a0990",
+    "semantic_hash": ""
+  },
+  "nebula/agentic/llm.py": {
+    "mtime": 1794809724.760631,
+    "seen": 1796482305.361843,
+    "ast_hash": "4da45ccd962d9194a77522ec522f490e",
+    "semantic_hash": ""
+  },
+  "nebula/agentic/orchestrator.py": {
+    "mtime": 1793136072.0292203,
+    "seen": 1796482305.3618462,
+    "ast_hash": "37d2749b886e9ed66d1f5c4e6535d693",
+    "semantic_hash": ""
+  },
+  "nebula/agentic/patterns.py": {
+    "mtime": 1793132912.5657172,
+    "seen": 1796482305.3618495,
+    "ast_hash": "bb830d50db022ea3022a731c09fd361f",
+    "semantic_hash": ""
+  },
+  "nebula/agentic/prompts.py": {
+    "mtime": 1796505952.2352486,
+    "seen": 1796505980.0323935,
+    "ast_hash": "5f598452368af4ac1ef39cd282b0d5bd",
+    "semantic_hash": ""
+  },
+  "nebula/agentic/schemas.py": {
+    "mtime": 1793136068.0812058,
+    "seen": 1796482305.3618555,
+    "ast_hash": "c4397fc81181b01a17a95ce7873c9a70",
+    "semantic_hash": ""
+  },
+  "nebula/agentic/strategies.py": {
+    "mtime": 1793135812.115598,
+    "seen": 1796482305.3618581,
+    "ast_hash": "0dc59640cbe82d8166a09f3980195d7f",
+    "semantic_hash": ""
+  },
+  "nebula/agentic/tasks.py": {
+    "mtime": 1793133822.9104958,
+    "seen": 1796482305.3618617,
+    "ast_hash": "6e4b640be4c04911822367b40ea552d5",
+    "semantic_hash": ""
+  },
+  "nebula/agentic/trace.py": {
+    "mtime": 1793134403.2261078,
+    "seen": 1796482305.361864,
+    "ast_hash": "634921ab08e25344761bc0381043a94c",
+    "semantic_hash": ""
+  },
+  "nebula/config/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.361867,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/config/config.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3618705,
+    "ast_hash": "1266dcf8161d7982e71c855b2b2a4b1a",
+    "semantic_hash": ""
+  },
+  "nebula/config/defaults.py": {
+    "mtime": 1796605007.1362016,
+    "seen": 1796605018.4409308,
+    "ast_hash": "997e78b48336f6912fa72cdd0760272c",
+    "semantic_hash": ""
+  },
+  "nebula/config/mender.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3618774,
+    "ast_hash": "a76458d7ce0f7fef1a95047847ac628d",
+    "semantic_hash": ""
+  },
+  "nebula/controller/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3618805,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/__init__.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3618839,
+    "ast_hash": "027aa3d20bff9c90b51ca9505b95697f",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/catalog.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3618872,
+    "ast_hash": "28af7e9b715a18fe640372db2b9fd74e",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/database.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3618903,
+    "ast_hash": "a3e38a018222193280e6e46463d5d6eb",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/models/__init__.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3618937,
+    "ast_hash": "5442996182195cb92bf9d804373e6680",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/models/experiment.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.361897,
+    "ast_hash": "5644ffd2f79b605ef983a810eee74a61",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/models/refresh_token.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3619,
+    "ast_hash": "112f9e4b575ebd60977658d53083067f",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/models/user.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3619032,
+    "ast_hash": "97cfabd660cbd28e83b9618660d7c4dd",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/routers/__init__.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3619068,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/routers/auth.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3619094,
+    "ast_hash": "f00e5359e2e9de5e51c1af5b57446463",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/routers/experiments.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3619127,
+    "ast_hash": "be97f578f89aa353b24703fad5695023",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/routers/public.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3619163,
+    "ast_hash": "3851b36542b7e2c36defde529c78b08a",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/routers/social.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3619194,
+    "ast_hash": "ef263e52c1447089fa163df57d077fc5",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/routers/users.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3619225,
+    "ast_hash": "9be75dfed1e699f0d570a8857a95ecf7",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/schemas/__init__.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3619256,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/schemas/auth.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3619287,
+    "ast_hash": "9c4c57868012e76ce15f76c032b00d39",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/schemas/experiment.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3619316,
+    "ast_hash": "d7cd1ee2d7145589d9e184f3b1127d36",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/schemas/user.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3619347,
+    "ast_hash": "3fcafc3eb31dec06bad58e1f1d3795e7",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/security/__init__.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3619375,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/security/bootstrap.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3619404,
+    "ast_hash": "5b3f00371800e91c6ed9978a910da42c",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/security/deps.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.3619432,
+    "ast_hash": "00d0511dd4c5cd1036db39777ed8eba5",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/security/jwt.py": {
+    "mtime": 1793395431.1710615,
+    "seen": 1796482305.361946,
+    "ast_hash": "4a99cb73edf892ad98669ac5ef2da71f",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/security/passwords.py": {
+    "mtime": 1793395431.1750617,
+    "seen": 1796482305.361949,
+    "ast_hash": "2d94a093cf6f477eefe6be311afb50ed",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/settings.py": {
+    "mtime": 1793395431.1750617,
+    "seen": 1796482305.3619523,
+    "ast_hash": "c5216e018866e9cd132ca68335095707",
+    "semantic_hash": ""
+  },
+  "nebula/controller/api/standalone.py": {
+    "mtime": 1793395431.1750617,
+    "seen": 1796482305.3619554,
+    "ast_hash": "02284f34472c94f8821d38620af292c5",
+    "semantic_hash": ""
+  },
+  "nebula/controller/controller.py": {
+    "mtime": 1796621866.8816113,
+    "seen": 1796621883.4441204,
+    "ast_hash": "0c4b4fd2370cff7ee963e21c1d510f1c",
+    "semantic_hash": ""
+  },
+  "nebula/controller/database.py": {
+    "mtime": 1796156861.1928518,
+    "seen": 1796482305.3619614,
+    "ast_hash": "87bddbfade90e6cc62e7eaa25e668652",
+    "semantic_hash": ""
+  },
+  "nebula/controller/http_helpers.py": {
+    "mtime": 1793374365.8087542,
+    "seen": 1796482305.3619647,
+    "ast_hash": "a4999efc5018b63a824956871f6c0401",
+    "semantic_hash": ""
+  },
+  "nebula/controller/scenarios.py": {
+    "mtime": 1796628985.8388171,
+    "seen": 1796628992.7595649,
+    "ast_hash": "f6ba0222b85a1f647f9a8963bced6786",
+    "semantic_hash": ""
+  },
+  "nebula/controller/start_services.sh": {
+    "mtime": 1795588182.4295886,
+    "seen": 1796482305.361971,
+    "ast_hash": "66d1007826db5582bd786ab833b051d7",
+    "semantic_hash": ""
+  },
+  "nebula/core/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3619738,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/addonmanager.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3619766,
+    "ast_hash": "1621da353c4bd0b8c09a5a7d56d2d30b",
+    "semantic_hash": ""
+  },
+  "nebula/core/aggregation/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.36198,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/aggregation/aggregator.py": {
+    "mtime": 1796696381.452398,
+    "seen": 1796696400.4033544,
+    "ast_hash": "f735d2ac0e6845b20b24929c5398a406",
+    "semantic_hash": ""
+  },
+  "nebula/core/aggregation/fedavg.py": {
+    "mtime": 1793374365.8087542,
+    "seen": 1796482305.3619862,
+    "ast_hash": "bff9a2b9319c26fa2a8b46d31c9046a1",
+    "semantic_hash": ""
+  },
+  "nebula/core/aggregation/krum.py": {
+    "mtime": 1793374365.8087542,
+    "seen": 1796482305.361989,
+    "ast_hash": "ee147c887ad61270fde53e5a9c63294d",
+    "semantic_hash": ""
+  },
+  "nebula/core/aggregation/median.py": {
+    "mtime": 1793374365.8087542,
+    "seen": 1796482305.3619921,
+    "ast_hash": "a88c678865f58e48845310cd23018a5b",
+    "semantic_hash": ""
+  },
+  "nebula/core/aggregation/trimmedmean.py": {
+    "mtime": 1793374365.8087542,
+    "seen": 1796482305.3619955,
+    "ast_hash": "fe530e9bf52af53160df2299a9550656",
+    "semantic_hash": ""
+  },
+  "nebula/core/aggregation/updatehandlers/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3619986,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/aggregation/updatehandlers/cflupdatehandler.py": {
+    "mtime": 1796613086.5866246,
+    "seen": 1796613102.8243918,
+    "ast_hash": "74debcae294bfad29484ec6173a9c74e",
+    "semantic_hash": ""
+  },
+  "nebula/core/aggregation/updatehandlers/dflupdatehandler.py": {
+    "mtime": 1796613086.6426256,
+    "seen": 1796613102.8243961,
+    "ast_hash": "abde879551a5ebc986724784d2fa9e9c",
+    "semantic_hash": ""
+  },
+  "nebula/core/aggregation/updatehandlers/sdflupdatehandler.py": {
+    "mtime": 1796613086.762628,
+    "seen": 1796613102.8243978,
+    "ast_hash": "8759719067e28c26f3860079755bb36b",
+    "semantic_hash": ""
+  },
+  "nebula/core/aggregation/updatehandlers/updatehandler.py": {
+    "mtime": 1796618334.8559756,
+    "seen": 1796618394.1905546,
+    "ast_hash": "515747168824cf2c8df977f1c55fcd7a",
+    "semantic_hash": ""
+  },
+  "nebula/core/aggregatorfailover.py": {
+    "mtime": 1796614084.2275596,
+    "seen": 1796614130.7243252,
+    "ast_hash": "2205dfd176faa10fb390ea3997e78f56",
+    "semantic_hash": ""
+  },
+  "nebula/core/checkpoint.py": {
+    "mtime": 1791759310.919224,
+    "seen": 1796482305.3620174,
+    "ast_hash": "58d4cd4202d3cf86c3cee89dfba8aa06",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620203,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/adultcensus/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362023,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/adultcensus/adultcensus.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620262,
+    "ast_hash": "de4ed91bd5a5a74becea061fdc95ec6b",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/breast_cancer/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620296,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/breast_cancer/breast_cancer.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620327,
+    "ast_hash": "7dae71f71c91301da759ecddcbd9f1da",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/changeablesubset.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620358,
+    "ast_hash": "c969c37e63bf4432247985a235a01276",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/cifar10/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620405,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/cifar10/cifar10.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620439,
+    "ast_hash": "3db99dd1166da2e4a990654fa290fdbd",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/cifar100/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620477,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/cifar100/cifar100.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362051,
+    "ast_hash": "8754ac519d60d56c59729854a424a6c3",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/covtype/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620546,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/covtype/covtype.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620574,
+    "ast_hash": "88b8299a0478f79d3d068a7c8b32b3dd",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/datamodule.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620605,
+    "ast_hash": "f23e5fc490934a20f16e6422d8bef37f",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/emnist/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620636,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/emnist/emnist.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620715,
+    "ast_hash": "4266cb0df8c7cd4fe9fbdd626c401c54",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/fashionmnist/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620744,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/fashionmnist/fashionmnist.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620775,
+    "ast_hash": "6e4627602972be0dec37b909bd6090ca",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/image_metadata.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620808,
+    "ast_hash": "10b020a706689fb709b24bd7c5fbf2e9",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/kddcup99/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362084,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/kddcup99/kddcup99.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620868,
+    "ast_hash": "da9fb4b8b8a43e6783e2f0d4854a5d68",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/mnist/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620896,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/mnist/mnist.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620925,
+    "ast_hash": "0e80870c9d4c572dcfb752b5ba0f678f",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/nebuladataset.py": {
+    "mtime": 1793374365.8087542,
+    "seen": 1796482305.3620954,
+    "ast_hash": "6e15809098ceb938e18cd42edefdb02c",
+    "semantic_hash": ""
+  },
+  "nebula/core/datasets/tabular_metadata.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3620982,
+    "ast_hash": "72a85f4230706b17af42eeef13100187",
+    "semantic_hash": ""
+  },
+  "nebula/core/engine.py": {
+    "mtime": 1796618346.864166,
+    "seen": 1796618394.1905966,
+    "ast_hash": "811b3e8ee53e7294b664ac4e7cb4c7e7",
+    "semantic_hash": ""
+  },
+  "nebula/core/eventmanager.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621044,
+    "ast_hash": "262c3a2800090acd89dc52ec5993a1c5",
+    "semantic_hash": ""
+  },
+  "nebula/core/gemini_keys.py": {
+    "mtime": 1794809613.9007719,
+    "seen": 1796482305.3621073,
+    "ast_hash": "758a904ede8ae7f2ac0f99fcad8a5c2e",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621101,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/adultcensus/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362113,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/adultcensus/mlp.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362116,
+    "ast_hash": "cfb9b2c151c3fd5937de3ac3b13929c3",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/breast_cancer/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362119,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/breast_cancer/mlp.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362122,
+    "ast_hash": "37bf254a8e2980b1dd806dc6179d1cb2",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/cifar10/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621247,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/cifar10/cnn.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621278,
+    "ast_hash": "e92e809b7102eac96016bae839aa9966",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/cifar10/cnnV2.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362131,
+    "ast_hash": "187bc328670edfa98166ee6d0ed7497f",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/cifar10/cnnV3.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621345,
+    "ast_hash": "48ead788627dde47bba2db5c42534560",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/cifar10/fastermobilenet.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621376,
+    "ast_hash": "055618c86ad8d49230f56cb259be763a",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/cifar10/resnet.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621402,
+    "ast_hash": "3bc94d0ceb4c68e7b1193ecebd8b6bb6",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/cifar10/simplemobilenet.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621433,
+    "ast_hash": "1acda942902b23a3b0807076b7ec86ce",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/cifar100/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621461,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/cifar100/cnn.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621488,
+    "ast_hash": "7e3b4f67ac640ce094bc77d9841b3dac",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/covtype/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362152,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/covtype/mlp.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621552,
+    "ast_hash": "ce295ac033be697a86fb0cccb7fc58eb",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/emnist/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621583,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/emnist/cnn.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621612,
+    "ast_hash": "f42d41bb7a1463a64529fe6b2f659437",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/emnist/mlp.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621645,
+    "ast_hash": "2711584a0dbccd1b2589b42c71dde2ba",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/fashionmnist/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621676,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/fashionmnist/cnn.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621702,
+    "ast_hash": "f69999215448f34bed452fabb34b0478",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/fashionmnist/mlp.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621728,
+    "ast_hash": "4515ba50b2ea15a7db2a6228f3bdcc57",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/kddcup99/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362176,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/kddcup99/mlp.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621786,
+    "ast_hash": "f0e3c17edd94dbb2c3b459bb4aa6a718",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/mnist/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621817,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/mnist/cnn.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621845,
+    "ast_hash": "86f20c0adc2617da5603de1bfd849299",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/mnist/mlp.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3621876,
+    "ast_hash": "975cb8117c4c81d9c933eaf22cb90e36",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/nebulamodel.py": {
+    "mtime": 1793374365.8087542,
+    "seen": 1796482305.362191,
+    "ast_hash": "9fe7701c53267fdb5d3b1b88dd64d6f1",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/registry.py": {
+    "mtime": 1796606546.5730662,
+    "seen": 1796606565.8940363,
+    "ast_hash": "61e3a000c895b89f5993600ca00beb9b",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/sentiment140/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362197,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/sentiment140/cnn.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3622,
+    "ast_hash": "8f9ee1937808c1803227c3236e15be04",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/sentiment140/rnn.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3622036,
+    "ast_hash": "25413ec756ed0a3082e5a41943d5dedd",
+    "semantic_hash": ""
+  },
+  "nebula/core/nebulaevents.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362207,
+    "ast_hash": "b8e34501fb8d880e40f0caba03bfbbeb",
+    "semantic_hash": ""
+  },
+  "nebula/core/network/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3622103,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/network/actions.py": {
+    "mtime": 1790555830.0143802,
+    "seen": 1796482305.3622136,
+    "ast_hash": "ef8ac86d6f76264c370afe57fc1da481",
+    "semantic_hash": ""
+  },
+  "nebula/core/network/blacklist.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3622167,
+    "ast_hash": "859928837fc8fa1b47a5a07f3b1e396e",
+    "semantic_hash": ""
+  },
+  "nebula/core/network/communications.py": {
+    "mtime": 1793374365.8127544,
+    "seen": 1796482305.3622198,
+    "ast_hash": "1216f3c6db8e885e80ab5c960e3d691e",
+    "semantic_hash": ""
+  },
+  "nebula/core/network/connection.py": {
+    "mtime": 1793374365.8127544,
+    "seen": 1796482305.3622284,
+    "ast_hash": "5151bfc23d3a96cc99a2566c99de2642",
+    "semantic_hash": ""
+  },
+  "nebula/core/network/discoverer.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362233,
+    "ast_hash": "8f2f03b141d7f9b8edf40bb16e9f080f",
+    "semantic_hash": ""
+  },
+  "nebula/core/network/externalconnection/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362237,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/network/externalconnection/externalconnectionservice.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3622408,
+    "ast_hash": "646096630decbb18d5d31a4adfa097d8",
+    "semantic_hash": ""
+  },
+  "nebula/core/network/externalconnection/nebuladiscoveryservice.py": {
+    "mtime": 1796503131.0806375,
+    "seen": 1796503226.8828764,
+    "ast_hash": "040971f14d565326904379242ab92b16",
+    "semantic_hash": ""
+  },
+  "nebula/core/network/forwarder.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3622475,
+    "ast_hash": "7c1c6c53d29ebffbe5c0e8b90f68b6bc",
+    "semantic_hash": ""
+  },
+  "nebula/core/network/health.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362255,
+    "ast_hash": "6541b3ab0fb2a47642ecb4a4dd8d8146",
+    "semantic_hash": ""
+  },
+  "nebula/core/network/messages.py": {
+    "mtime": 1790555833.8313923,
+    "seen": 1796482305.3622587,
+    "ast_hash": "f06284c0a5e0776d153440e258f212c1",
+    "semantic_hash": ""
+  },
+  "nebula/core/network/networkmonitor.py": {
+    "mtime": 1793117732.8385594,
+    "seen": 1796482305.3622622,
+    "ast_hash": "86645b91598792193cfa86487b9fb2c2",
+    "semantic_hash": ""
+  },
+  "nebula/core/network/propagator.py": {
+    "mtime": 1793374365.8127544,
+    "seen": 1796482305.3622658,
+    "ast_hash": "339aa1cef6dfbdbc3b51764e14421064",
+    "semantic_hash": ""
+  },
+  "nebula/core/node.py": {
+    "mtime": 1796606546.7530713,
+    "seen": 1796606565.8940644,
+    "ast_hash": "d15afba4e0ac47f800c1a52bbcf4795a",
+    "semantic_hash": ""
+  },
+  "nebula/core/noderole.py": {
+    "mtime": 1796632340.3802166,
+    "seen": 1796632353.1542091,
+    "ast_hash": "975f1ecb3bea75f93d132d4738f72fbf",
+    "semantic_hash": ""
+  },
+  "nebula/core/operatorbus.py": {
+    "mtime": 1796606372.6317708,
+    "seen": 1796606424.4195268,
+    "ast_hash": "88a8b084996574b75492f17f0028d908",
+    "semantic_hash": ""
+  },
+  "nebula/core/pb/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3622804,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/pb/nebula_pb2.py": {
+    "mtime": 1793374365.8127544,
+    "seen": 1796482305.362284,
+    "ast_hash": "5aee775e1e04e0407a753bcce5e5ee24",
+    "semantic_hash": ""
+  },
+  "nebula/core/role.py": {
+    "mtime": 1795556794.22047,
+    "seen": 1796482305.3622873,
+    "ast_hash": "bc27a61f21eada88aa1d6da2c659085a",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3622906,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3622937,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/aggregationselector/__init__.py": {
+    "mtime": 1790555602.2763,
+    "seen": 1796482305.3622973,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/aggregationselector/aggregationselector.py": {
+    "mtime": 1796618150.2612073,
+    "seen": 1796618196.8660014,
+    "ast_hash": "86c626fa80dad797e455f1183cfe7168",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/arbitrationpolicies/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3623037,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/arbitrationpolicies/arbitrationpolicy.py": {
+    "mtime": 1790555385.282719,
+    "seen": 1796482305.362307,
+    "ast_hash": "27f4c7441e48c1d9110f05a9c6025b99",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/arbitrationpolicies/priorityllmtiebreak.py": {
+    "mtime": 1793395470.8083518,
+    "seen": 1796482305.36231,
+    "ast_hash": "581a0bfb5b7a3eaf45581e40e88616ed",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/arbitrationpolicies/staticarbitrationpolicy.py": {
+    "mtime": 1793395470.8083518,
+    "seen": 1796482305.3623133,
+    "ast_hash": "b71c564d853bc7c222f6e5c25f275bc0",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/cognitive/__init__.py": {
+    "mtime": 1793395470.8083518,
+    "seen": 1796482305.3623168,
+    "ast_hash": "71f316a3b01de24a560cb3afa02b7309",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/cognitive/cognitiveagent.py": {
+    "mtime": 1790555337.443308,
+    "seen": 1796482305.3623197,
+    "ast_hash": "a69a454b9456b18e1774dc5a89289b33",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/cognitive/crew_reasoning_agent.py": {
+    "mtime": 1793133861.2604656,
+    "seen": 1796482305.3623235,
+    "ast_hash": "9f479a3c0c9cd4b381517d49fe888bc2",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/cognitive/decisionlog.py": {
+    "mtime": 1790556365.7315023,
+    "seen": 1796482305.362327,
+    "ast_hash": "878d291250ef354d5bedfd443ab21724",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/cognitive/gemini_reasoning_agent.py": {
+    "mtime": 1796503145.72456,
+    "seen": 1796503226.8829973,
+    "ast_hash": "956d3776f0cabbeb1ab6016b892fbfa3",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/crewreasoningagent/__init__.py": {
+    "mtime": 1793421468.7315,
+    "seen": 1796482305.3623335,
+    "ast_hash": "36f9273f0a3bcad6ea96e249c423d71c",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/crewreasoningagent/crewreasoningagent.py": {
+    "mtime": 1793133289.1783726,
+    "seen": 1796482305.3623364,
+    "ast_hash": "87cd5e3c46f0bcf36948ccae6cb3556c",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/geminireasoningagent/__init__.py": {
+    "mtime": 1793421468.7315,
+    "seen": 1796482305.3623412,
+    "ast_hash": "51258e02d0a9d2d3fca5e5394530e620",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/geminireasoningagent/geminireasoningagent.py": {
+    "mtime": 1792449738.150706,
+    "seen": 1796482305.3623486,
+    "ast_hash": "8c91107de466a0a5cfd2337607729c52",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/negotiation/__init__.py": {
+    "mtime": 1790555884.0321352,
+    "seen": 1796482305.3623521,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/negotiation/negotiationmanager.py": {
+    "mtime": 1793395470.8083518,
+    "seen": 1796482305.3623555,
+    "ast_hash": "1d4b76c13e3baa8eb700fdd528434804",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/resourcebroker/__init__.py": {
+    "mtime": 1790555633.5359797,
+    "seen": 1796482305.3623588,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/resourcebroker/resourcebroker.py": {
+    "mtime": 1790556444.524615,
+    "seen": 1796482305.3623621,
+    "ast_hash": "46a697e4849b13429444e62d929c18a5",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/sanetwork/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3623655,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/sanetwork/neighborpolicies/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362369,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/sanetwork/neighborpolicies/distanceneighborpolicy.py": {
+    "mtime": 1795588234.4722443,
+    "seen": 1796482305.3623729,
+    "ast_hash": "74b49285439eac9ee858ea72719768c0",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/sanetwork/neighborpolicies/fcneighborpolicy.py": {
+    "mtime": 1795588234.4842684,
+    "seen": 1796482305.3623765,
+    "ast_hash": "24693e74f173903c78d71539c7b0b4be",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/sanetwork/neighborpolicies/idleneighborpolicy.py": {
+    "mtime": 1795588234.4964228,
+    "seen": 1796482305.3623798,
+    "ast_hash": "73b843e6fd6bf0b3c31c3e139f46f53a",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/sanetwork/neighborpolicies/neighborpolicy.py": {
+    "mtime": 1790556365.7315023,
+    "seen": 1796482305.362383,
+    "ast_hash": "e2caf1bd1272679feb4c8954ca0f1a48",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/sanetwork/neighborpolicies/ringneighborpolicy.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3623865,
+    "ast_hash": "3bfee4db140298bb23bce5e4f7ccf675",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/sanetwork/neighborpolicies/starneighborpolicy.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3623896,
+    "ast_hash": "a8033b6e699160d559e100ce55cc4f3c",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/sanetwork/sanetwork.py": {
+    "mtime": 1790556002.0623646,
+    "seen": 1796482305.362393,
+    "ast_hash": "450e4fb8e25eeb3cd68c83514bd2d214",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/sareasoner.py": {
+    "mtime": 1793395470.8083518,
+    "seen": 1796482305.362396,
+    "ast_hash": "bbc2e65fb4709d2188d944a23e88d988",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/satraining/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3623989,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/satraining/satraining.py": {
+    "mtime": 1790556365.7275019,
+    "seen": 1796482305.3624027,
+    "ast_hash": "8097b90334f481d0f7fb89cd8a1d6c29",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/satraining/trainingpolicy/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3624055,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/satraining/trainingpolicy/bpstrainingpolicy.py": {
+    "mtime": 1790556365.7235014,
+    "seen": 1796482305.3624086,
+    "ast_hash": "2ae9aeac0aebea63ca2c94c872e72994",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/satraining/trainingpolicy/fastreboot.py": {
+    "mtime": 1795588271.1924262,
+    "seen": 1796482305.3624122,
+    "ast_hash": "317c866654c996f15f3e0bead7dab1e8",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/satraining/trainingpolicy/htstrainingpolicy.py": {
+    "mtime": 1790556365.7315023,
+    "seen": 1796482305.3624158,
+    "ast_hash": "bc177151ae05a7ca6a162b82b5b278a3",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/satraining/trainingpolicy/qdstrainingpolicy.py": {
+    "mtime": 1790556365.7315023,
+    "seen": 1796482305.362419,
+    "ast_hash": "18c8a7f7d43e98ae9f5eba7b74600326",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/satraining/trainingpolicy/trainingpolicy.py": {
+    "mtime": 1790556365.7315023,
+    "seen": 1796482305.3624225,
+    "ast_hash": "6e1a2d6c927b57fc2ecc43817666d64c",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/sautils/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3624258,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/sautils/sacommand.py": {
+    "mtime": 1790555981.630164,
+    "seen": 1796482305.362429,
+    "ast_hash": "7167bbb8edf7efd0fd9f4802f3c20012",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/sautils/samoduleagent.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3624327,
+    "ast_hash": "6c3ad2fa138698531d45a3a74b7c6e19",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/sautils/sasystemmonitor.py": {
+    "mtime": 1792010668.4002545,
+    "seen": 1796482305.362436,
+    "ast_hash": "c6111f18e16f7d7a5dd6191fae86cf9f",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/stragglerpredictor/__init__.py": {
+    "mtime": 1790555545.6728961,
+    "seen": 1796482305.3624394,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/stragglerpredictor/stragglerpredictor.py": {
+    "mtime": 1790555574.0245948,
+    "seen": 1796482305.3624427,
+    "ast_hash": "ef1e848300adf149d04e7199581f0d0e",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/awareness/suggestionbuffer.py": {
+    "mtime": 1790556365.735503,
+    "seen": 1796482305.3624458,
+    "ast_hash": "d352547eb5122e6b7556048f1d852e67",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/discovery/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3624492,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/discovery/candidateselection/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3624527,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/discovery/candidateselection/candidateselector.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362456,
+    "ast_hash": "7d5fe3d2ec0dff7f3775d1e8192a5795",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/discovery/candidateselection/distcandidateselector.py": {
+    "mtime": 1790556365.7275019,
+    "seen": 1796482305.3624592,
+    "ast_hash": "a2759e127193ad4ddc3f8c4e67efaa0c",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/discovery/candidateselection/fccandidateselector.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3624628,
+    "ast_hash": "56b9f8cd6c1f3af5ec9105467f7359b6",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/discovery/candidateselection/ringcandidateselector.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3624659,
+    "ast_hash": "894391c833997b770d042ade8a2e99ce",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/discovery/candidateselection/stdcandidateselector.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362469,
+    "ast_hash": "f40ee641a261623310f6a790ce572377",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/discovery/federationconnector.py": {
+    "mtime": 1795556788.9799588,
+    "seen": 1796482305.3624723,
+    "ast_hash": "6c9d326c59bca8f815ed505f890432fc",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/discovery/modelhandlers/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3624752,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/discovery/modelhandlers/aggmodelhandler.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3624785,
+    "ast_hash": "92095f2e72c34faf01e1bb71131847d3",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/discovery/modelhandlers/defaultmodelhandler.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362482,
+    "ast_hash": "0f3ff421960b607948add06f0ceaac4b",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/discovery/modelhandlers/modelhandler.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3624852,
+    "ast_hash": "bea6b7c9a6825cf8878d006abed7aa4c",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/discovery/modelhandlers/stdmodelhandler.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3624885,
+    "ast_hash": "0c248e21b753abd79105fd14d886334a",
+    "semantic_hash": ""
+  },
+  "nebula/core/situationalawareness/situationalawareness.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3624918,
+    "ast_hash": "ccbc76c7bc59be3c829c015405ac43ea",
+    "semantic_hash": ""
+  },
+  "nebula/core/smac_gemini.py": {
+    "mtime": 1794809638.5947218,
+    "seen": 1796482305.362495,
+    "ast_hash": "7a2c82357909e1b05e67a4d5b0545c92",
+    "semantic_hash": ""
+  },
+  "nebula/core/training/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3624985,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/training/dp.py": {
+    "mtime": 1792010668.4002545,
+    "seen": 1796482305.3625016,
+    "ast_hash": "2cd1ac4caa34b920f5128066d313fc1a",
+    "semantic_hash": ""
+  },
+  "nebula/core/training/lightning.py": {
+    "mtime": 1793374365.8127544,
+    "seen": 1796482305.3625052,
+    "ast_hash": "ca5f839bca2167fb8d225aac973186d7",
+    "semantic_hash": ""
+  },
+  "nebula/core/training/lightning_dp.py": {
+    "mtime": 1793374365.8127544,
+    "seen": 1796482305.3625083,
+    "ast_hash": "46187c2ac7e847d638976d485689e193",
+    "semantic_hash": ""
+  },
+  "nebula/core/training/scikit.py": {
+    "mtime": 1792010668.4042547,
+    "seen": 1796482305.3625116,
+    "ast_hash": "9aba380e238de3ee59b554710d8103b0",
+    "semantic_hash": ""
+  },
+  "nebula/core/training/siamese.py": {
+    "mtime": 1792010668.4042547,
+    "seen": 1796482305.3625147,
+    "ast_hash": "1fd6363a206b5fa223ca82bbc2bb0d3b",
+    "semantic_hash": ""
+  },
+  "nebula/core/utils/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3625183,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/core/utils/certificate.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3625216,
+    "ast_hash": "851bf4f2f41586a0e9a0000d48568791",
+    "semantic_hash": ""
+  },
+  "nebula/core/utils/deterministic.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362525,
+    "ast_hash": "a099af5b19b707bb3a2ed1fc5187b7bc",
+    "semantic_hash": ""
+  },
+  "nebula/core/utils/helper.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362528,
+    "ast_hash": "2f372426551dff19114aa3880f05a102",
+    "semantic_hash": ""
+  },
+  "nebula/core/utils/locker.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3625314,
+    "ast_hash": "9d88faa354eec0261aa977f5c49b6dfc",
+    "semantic_hash": ""
+  },
+  "nebula/core/utils/nebulalogger_tensorboard.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3625352,
+    "ast_hash": "87b4b4683e7421df9b967760798b302d",
+    "semantic_hash": ""
+  },
+  "nebula/core/utils/tasks.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3625383,
+    "ast_hash": "e3af4e93ddc310980a7d3c6be7179c56",
+    "semantic_hash": ""
+  },
+  "nebula/core/utils/thermal_energy.py": {
+    "mtime": 1791394318.5499105,
+    "seen": 1796482305.3625412,
+    "ast_hash": "7db84b2cecb838846384699e0528d942",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3625443,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/agentic_context.py": {
+    "mtime": 1793138763.143389,
+    "seen": 1796482305.3625476,
+    "ast_hash": "f6ed94f29c3eb28ee90b1afd37df2988",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/app.py": {
+    "mtime": 1796680120.422402,
+    "seen": 1796680135.873645,
+    "ast_hash": "b1e1ab96d1d2343b199e0e258c7ac04d",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/config/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3625546,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/conversation.py": {
+    "mtime": 1794495323.3246217,
+    "seen": 1796482305.3625576,
+    "ast_hash": "1e536de005b31e15712dd6023ce7d5ce",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/cost_model.py": {
+    "mtime": 1796509957.3267384,
+    "seen": 1796509971.5239062,
+    "ast_hash": "1118b6f6999a31207bda4cd8dde469a3",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/exec_interpreter.py": {
+    "mtime": 1796608001.9679205,
+    "seen": 1796608076.9929523,
+    "ast_hash": "b0dd017ccb14dfaf9df5eb8ece737763",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/interpreter_thresholds.yaml": {
+    "mtime": 1796520920.5868676,
+    "seen": 1796520988.978137,
+    "ast_hash": "ee5d5eed2af142b7e0572a348059c552",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/metrics/__init__.py": {
+    "mtime": 1792010668.4082549,
+    "seen": 1796482305.3625715,
+    "ast_hash": "fa5964fedb95679435b76458339f4c4c",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/metrics/backfill.py": {
+    "mtime": 1791327424.5866055,
+    "seen": 1796482305.3625746,
+    "ast_hash": "e7fc7631bc2b0cee3867b6ffe132d08a",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/metrics/digest.py": {
+    "mtime": 1796520959.2457986,
+    "seen": 1796520988.9781547,
+    "ast_hash": "f43139863c59d80a00afab7d32d1826a",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/metrics/providers.py": {
+    "mtime": 1792010668.4082549,
+    "seen": 1796482305.3625813,
+    "ast_hash": "f36aa62f4712af65a5e7f866b54d58da",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/metrics/service.py": {
+    "mtime": 1796680113.3582628,
+    "seen": 1796680135.873662,
+    "ast_hash": "4defbe3b872ab7e03394d654129dc13c",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/metrics/tags.yaml": {
+    "mtime": 1791755837.1466784,
+    "seen": 1796482305.3625875,
+    "ast_hash": "f06ef4a5f4e4da229d0280592e16c9a3",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/metrics/thermal_energy.py": {
+    "mtime": 1791326462.623419,
+    "seen": 1796482305.3625908,
+    "ast_hash": "a89bd67c6401dfa7e2128dfa17da9426",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/pages.py": {
+    "mtime": 1794434873.3436372,
+    "seen": 1796482305.3625941,
+    "ast_hash": "69f364185dcd3c3d5a8e458b7d02aa38",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/smac_api.py": {
+    "mtime": 1796676116.2522979,
+    "seen": 1796676652.6815488,
+    "ast_hash": "fe288d782df574b02f816d3c4c000df3",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/smac_chat.py": {
+    "mtime": 1796676161.1559205,
+    "seen": 1796676652.6815503,
+    "ast_hash": "44adcb1b11faf0ab816bc63f8b6aed39",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/start_services.sh": {
+    "mtime": 1795588182.4151525,
+    "seen": 1796482305.3626034,
+    "ast_hash": "46b69851b259d712e5145717c2c1c6ef",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/css/dashboard.css": {
+    "mtime": 1794812238.8227293,
+    "seen": 1796482305.362607,
+    "ast_hash": "d33042596b9b97ed28f2ae48803b9712",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/css/deployment.css": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362611,
+    "ast_hash": "c80fe3e468bc532415ae0c335647ad89",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/css/leaflet.css": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3626142,
+    "ast_hash": "b4a399cffc216ff25d49b28318fc43f3",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/css/nebula-governance.css": {
+    "mtime": 1796601821.8481517,
+    "seen": 1796601909.0988681,
+    "ast_hash": "a2e4fa3c646477ad5c0da6b73e18658d",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/css/particles.css": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362621,
+    "ast_hash": "dca927f0813a300ad71594bc047e8eb4",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/css/style.css": {
+    "mtime": 1794812223.5143752,
+    "seen": 1796482305.362625,
+    "ast_hash": "eb03196357cdfee8e30e8729ef055da3",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/custom.js": {
+    "mtime": 1796158079.1935945,
+    "seen": 1796482305.3626287,
+    "ast_hash": "7f62c07f6ca070c5d5d1e5e156af56d9",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/dashboard/auto-refresh.js": {
+    "mtime": 1794576331.5794563,
+    "seen": 1796482305.3626323,
+    "ast_hash": "b13f79873139af5ef9c0ff155c22091e",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/dashboard/config-manager.js": {
+    "mtime": 1792010668.412255,
+    "seen": 1796482305.3626354,
+    "ast_hash": "be310dad1df9ccbca6037a9f48e08e2e",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/dashboard/dashboard.js": {
+    "mtime": 1794574852.744544,
+    "seen": 1796482305.362639,
+    "ast_hash": "fedbee69b90ea691d75ab949577bdd1b",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/dashboard/notes-manager.js": {
+    "mtime": 1796681510.7742326,
+    "seen": 1796681524.918374,
+    "ast_hash": "9a43aff4d8ddba2041fb0029504834b8",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/dashboard/scenario-actions.js": {
+    "mtime": 1794575482.4005756,
+    "seen": 1796482305.3626556,
+    "ast_hash": "cc7d5502efc40b1d85d628e0b83065a8",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/deployment/adaptive-agent.js": {
+    "mtime": 1793136197.7375557,
+    "seen": 1796482305.362659,
+    "ast_hash": "cc379406002194a0a8c5f67d9b6deeae",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/deployment/adversarial-training.js": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3626626,
+    "ast_hash": "a9e05a5fc4b005ca3de73f4b7669b1cb",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/deployment/attack.js": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3626657,
+    "ast_hash": "93ddfdf340c0d81772bce02ba29431f6",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/deployment/dp.js": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3626688,
+    "ast_hash": "1cb44bad0245736c262b4151b7ca1089",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/deployment/draft-loader.js": {
+    "mtime": 1796511450.0071127,
+    "seen": 1796511479.945709,
+    "ast_hash": "4d0e730a1a71df816f56c3a118848db1",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/deployment/feature-squeezing.js": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3626747,
+    "ast_hash": "d707a1613ef6d4cc36dc475e1709d2dc",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/deployment/graph-settings.js": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3626778,
+    "ast_hash": "43ecc203d9870caba36cc799451f51a5",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/deployment/help-content.js": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3626812,
+    "ast_hash": "222061ea5eba581361f1c96b6f636f08",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/deployment/main.js": {
+    "mtime": 1796606546.8970754,
+    "seen": 1796606565.8942432,
+    "ast_hash": "010ffbbf6367e8a2b883e0cff92b0c7f",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/deployment/mobility.js": {
+    "mtime": 1795752787.5244584,
+    "seen": 1796482305.3626873,
+    "ast_hash": "9bcd7f4af8d174e4a1b46d07b5c82a4f",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/deployment/reputation.js": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.36269,
+    "ast_hash": "e032f686676839a629f325d4566cec63",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/deployment/scenario.js": {
+    "mtime": 1796511647.5699172,
+    "seen": 1796511658.2922034,
+    "ast_hash": "6fcde1fcab15ee52e969db44f5c5ff66",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/deployment/situational-awareness.js": {
+    "mtime": 1795754358.763634,
+    "seen": 1796482305.3627021,
+    "ast_hash": "2821ac8e03fa34f41bc998ec308c86c4",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/deployment/topology.js": {
+    "mtime": 1795752280.4146988,
+    "seen": 1796482305.3627057,
+    "ast_hash": "88ef15a2e199af2040fe92390eb07dc8",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/deployment/trustworthiness.js": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3627088,
+    "ast_hash": "e7a8e06cf6298c5455e3cc0332c47f29",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/deployment/ui-controls.js": {
+    "mtime": 1795752429.3969405,
+    "seen": 1796482305.3627124,
+    "ast_hash": "cb535eaa73ea4e85f3eff3250f0738f6",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/deployment/utils.js": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362716,
+    "ast_hash": "353c133b66ecffdecb57a31ad4e8f2c4",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/leaflet.js": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3627193,
+    "ast_hash": "0cce6d8321a16e3f375f3cc167cf0eed",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/monitor/monitor.js": {
+    "mtime": 1796676359.0422077,
+    "seen": 1796676652.681604,
+    "ast_hash": "b11aa6238d7476df38a96f21ab89e831",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/nb-chat-float.js": {
+    "mtime": 1796619327.617867,
+    "seen": 1796619352.9772227,
+    "ast_hash": "69a306563e2b06da7ffa4ff14f7022b5",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/nebula-config.js": {
+    "mtime": 1796157573.9775078,
+    "seen": 1796482305.3627295,
+    "ast_hash": "53859422aaca086d7afa7ce308f58ff4",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/particles.json": {
+    "mtime": 1790713858.8401093,
+    "seen": 1796482305.3627334,
+    "ast_hash": "ab0a1c369a1c547a62c4d6f6f9ff5858",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/js/smac-chat.js": {
+    "mtime": 1796676161.1559205,
+    "seen": 1796676652.6816115,
+    "ast_hash": "2b1a7a61396e9109b8b9c660f56436c6",
+    "semantic_hash": ""
+  },
+  "nebula/healthcheck/__init__.py": {
+    "mtime": 1793395431.1070595,
+    "seen": 1796482305.3627396,
+    "ast_hash": "def02937189d1b612d1b1bdcbe716192",
+    "semantic_hash": ""
+  },
+  "nebula/healthcheck/app.py": {
+    "mtime": 1793410220.2692287,
+    "seen": 1796482305.3627422,
+    "ast_hash": "68e59aef3f5787524e42cefba94c83db",
+    "semantic_hash": ""
+  },
+  "nebula/physical/__init__.py": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3627455,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "nebula/physical/api.py": {
+    "mtime": 1793395431.179062,
+    "seen": 1796482305.3627489,
+    "ast_hash": "bf50b81747c824834f58e2dabed99b46",
+    "semantic_hash": ""
+  },
+  "nebula/physical/install.sh": {
+    "mtime": 1793395517.2031074,
+    "seen": 1796482305.3627522,
+    "ast_hash": "755efc52c391e4540941c13b691d5ab7",
+    "semantic_hash": ""
+  },
+  "nebula/physical/node.sh": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3627555,
+    "ast_hash": "5ddcf0e44acf44474f43860526301196",
+    "semantic_hash": ""
+  },
+  "nebula/utils.py": {
+    "mtime": 1796610607.8742118,
+    "seen": 1796610791.942887,
+    "ast_hash": "e643ccf90c1ebe04786f70e6a09b0547",
+    "semantic_hash": ""
+  },
+  "propuesta/IEEEtran.cls": {
+    "mtime": 1795749902.3785243,
+    "seen": 1796482305.3627622,
+    "ast_hash": "6728957f298086dedcfad85b7a6811a7",
+    "semantic_hash": ""
+  },
+  "pyproject.toml": {
+    "mtime": 1795588330.1153815,
+    "seen": 1796482305.3627656,
+    "ast_hash": "226b5d1a930e52c4cc2a0970f5680674",
+    "semantic_hash": ""
+  },
+  "render.yaml": {
+    "mtime": 1794581432.666536,
+    "seen": 1796482305.3627687,
+    "ast_hash": "b2c82cfebcd440080c4d255e463e6258",
+    "semantic_hash": ""
+  },
+  "scripts/NEBULA": {
+    "mtime": 1794438271.0065765,
+    "seen": 1796482305.362772,
+    "ast_hash": "4c3f5866562d96632443f7d5b9edbe44",
+    "semantic_hash": ""
+  },
+  "scripts/benchmark_crew.py": {
+    "mtime": 1793134439.3538907,
+    "seen": 1796482305.3627756,
+    "ast_hash": "e5f23459703e1caad61d683de84d5dbf",
+    "semantic_hash": ""
+  },
+  "scripts/benchmark_smac.py": {
+    "mtime": 1793133811.5184188,
+    "seen": 1796482305.3627791,
+    "ast_hash": "04016a334182d12b179558d1d7d1f8b5",
+    "semantic_hash": ""
+  },
+  "scripts/crewai_spike.py": {
+    "mtime": 1793133822.9106095,
+    "seen": 1796482305.3627827,
+    "ast_hash": "87b1c00e050c510861fdb75f42e9acc7",
+    "semantic_hash": ""
+  },
+  "tests/test_adaptive_flags_ui.py": {
+    "mtime": 1792529693.032197,
+    "seen": 1796482305.3627858,
+    "ast_hash": "d3ccc487b89712fd488a9d4351145724",
+    "semantic_hash": ""
+  },
+  "tests/test_admin_credentials.py": {
+    "mtime": 1795749902.1981187,
+    "seen": 1796482305.362789,
+    "ast_hash": "25251c1b4b74c17c7bd7502d8404076d",
+    "semantic_hash": ""
+  },
+  "tests/test_afas_network_failover.py": {
+    "mtime": 1796614094.2957764,
+    "seen": 1796614130.7249594,
+    "ast_hash": "537c49f12c7639fcdf70398a6cec14ca",
+    "semantic_hash": ""
+  },
+  "tests/test_agentic_agents.py": {
+    "mtime": 1793135039.640294,
+    "seen": 1796482305.3627956,
+    "ast_hash": "31dba799959ed42e35ad8b533ded6dcc",
+    "semantic_hash": ""
+  },
+  "tests/test_agentic_contracts.py": {
+    "mtime": 1793135001.8831873,
+    "seen": 1796482305.3627987,
+    "ast_hash": "99eeedd219d01e0161f9d7fadc2827fd",
+    "semantic_hash": ""
+  },
+  "tests/test_agentic_integration.py": {
+    "mtime": 1793134705.613688,
+    "seen": 1796482305.362802,
+    "ast_hash": "f6c0b8653cfa89b7358b1b564c71535b",
+    "semantic_hash": ""
+  },
+  "tests/test_agentic_orchestrator.py": {
+    "mtime": 1793135001.882661,
+    "seen": 1796482305.362805,
+    "ast_hash": "8ae3f9d4f4aff20f86c06656912c33ef",
+    "semantic_hash": ""
+  },
+  "tests/test_aggregator_hot_swap_fase3.py": {
+    "mtime": 1796494543.9983923,
+    "seen": 1796494648.822125,
+    "ast_hash": "896e1c7dae44f73d2e316c46da904eff",
+    "semantic_hash": ""
+  },
+  "tests/test_aggregator_policy_sprint3.py": {
+    "mtime": 1796618355.1082973,
+    "seen": 1796618394.1909199,
+    "ast_hash": "4295fcb5ae42b1b08f208c7c2983c1b5",
+    "semantic_hash": ""
+  },
+  "tests/test_api_workshop5.py": {
+    "mtime": 1792010665.7344868,
+    "seen": 1796482305.362815,
+    "ast_hash": "9dc975787e562eefed19eb62d0c462d5",
+    "semantic_hash": ""
+  },
+  "tests/test_architecture_sprint5.py": {
+    "mtime": 1796608042.5686612,
+    "seen": 1796608076.9934158,
+    "ast_hash": "c26e0a002fc7839f2f63cd433bbf28a1",
+    "semantic_hash": ""
+  },
+  "tests/test_autopause.py": {
+    "mtime": 1796612072.3955438,
+    "seen": 1796612096.1873498,
+    "ast_hash": "d4571d3f41a9223e6820f6322b4a8cad",
+    "semantic_hash": ""
+  },
+  "tests/test_chat_architecture_facts.py": {
+    "mtime": 1794574438.1794035,
+    "seen": 1796482305.362824,
+    "ast_hash": "08fa022d4dd1b29f7db945d0b66a78fc",
+    "semantic_hash": ""
+  },
+  "tests/test_chat_conversation_memory.py": {
+    "mtime": 1794495224.413887,
+    "seen": 1796482305.3628273,
+    "ast_hash": "d7952c7610e8f63c98c912d95ac02f25",
+    "semantic_hash": ""
+  },
+  "tests/test_chat_lineage.py": {
+    "mtime": 1794495759.1719997,
+    "seen": 1796482305.3628304,
+    "ast_hash": "4c9856051ca7088c55f9cd190f9ad406",
+    "semantic_hash": ""
+  },
+  "tests/test_chat_platform_context.py": {
+    "mtime": 1794435096.777956,
+    "seen": 1796482305.3628335,
+    "ast_hash": "5f7642267eb3476ed879cc504bf0b0ef",
+    "semantic_hash": ""
+  },
+  "tests/test_continuity_sprint6.py": {
+    "mtime": 1791760546.7927868,
+    "seen": 1796482305.3628364,
+    "ast_hash": "b7f7146c2201092911a0dbebdcda4bdf",
+    "semantic_hash": ""
+  },
+  "tests/test_controller_security.py": {
+    "mtime": 1796512781.161762,
+    "seen": 1796512802.7104952,
+    "ast_hash": "402847a30481b5e30e65a7cfbe120bd4",
+    "semantic_hash": ""
+  },
+  "tests/test_cost_model_sprint4.py": {
+    "mtime": 1796509957.606745,
+    "seen": 1796509971.5241513,
+    "ast_hash": "5b2acbc6f2601ac3121b0ae1642ab679",
+    "semantic_hash": ""
+  },
+  "tests/test_crew_reasoning_agent.py": {
+    "mtime": 1793133677.1218543,
+    "seen": 1796482305.362846,
+    "ast_hash": "279cc4f5adf60614d503ad55512ed36d",
+    "semantic_hash": ""
+  },
+  "tests/test_dashboard_auto_refresh.py": {
+    "mtime": 1794575553.5294864,
+    "seen": 1796482305.3628492,
+    "ast_hash": "07cb68cb998df64f9b5a6ed5c6a8b131",
+    "semantic_hash": ""
+  },
+  "tests/test_exec_interpreter_sprint2.py": {
+    "mtime": 1793395470.816352,
+    "seen": 1796482305.3628523,
+    "ast_hash": "a7726bdcd184f0b14ce703b5141d15f6",
+    "semantic_hash": ""
+  },
+  "tests/test_frontend_auth_security.py": {
+    "mtime": 1794438392.372154,
+    "seen": 1796482305.3628554,
+    "ast_hash": "6929bb38bcbda4ea2c3b1494c90fd12c",
+    "semantic_hash": ""
+  },
+  "tests/test_gemini_key_rotation.py": {
+    "mtime": 1794809508.2430005,
+    "seen": 1796482305.3628588,
+    "ast_hash": "cbb8fd9306b151cf868bb2906815fed6",
+    "semantic_hash": ""
+  },
+  "tests/test_gemini_resilience.py": {
+    "mtime": 1794583855.1881847,
+    "seen": 1796482305.3628619,
+    "ast_hash": "de1f46fd0d8292a4cf9af8260ef65a77",
+    "semantic_hash": ""
+  },
+  "tests/test_healthcheck.py": {
+    "mtime": 1793410220.2692287,
+    "seen": 1796482305.3628652,
+    "ast_hash": "5c1aa9225dd5c3d230f1d518c2dcc214",
+    "semantic_hash": ""
+  },
+  "tests/test_integration_sprint7.py": {
+    "mtime": 1796696381.3123953,
+    "seen": 1796696400.404484,
+    "ast_hash": "1d4094c4111336281f16f411c2c9fee6",
+    "semantic_hash": ""
+  },
+  "tests/test_internal_service_token.py": {
+    "mtime": 1794438430.5462422,
+    "seen": 1796482305.3628714,
+    "ast_hash": "223e0892e429e6d12f42fed06c2d5db7",
+    "semantic_hash": ""
+  },
+  "tests/test_metrics_sprint1.py": {
+    "mtime": 1793395470.816352,
+    "seen": 1796482305.3628745,
+    "ast_hash": "dade71588395c4fcfd9447919887e94b",
+    "semantic_hash": ""
+  },
+  "tests/test_metrics_summary_cache.py": {
+    "mtime": 1796161488.6196024,
+    "seen": 1796482305.3628778,
+    "ast_hash": "475c947c8062c8033e3cecf963546848",
+    "semantic_hash": ""
+  },
+  "tests/test_navigate_new_scenario.py": {
+    "mtime": 1794435147.0394573,
+    "seen": 1796482305.362881,
+    "ast_hash": "1a0a0a8e701b02dde5f8210451e00268",
+    "semantic_hash": ""
+  },
+  "tests/test_new_simulation_draft.py": {
+    "mtime": 1796696434.397407,
+    "seen": 1796696446.5097308,
+    "ast_hash": "997aed543c83a3fd0cea8d539eb42beb",
+    "semantic_hash": ""
+  },
+  "tests/test_new_simulation_screen_fase5.py": {
+    "mtime": 1792531162.8886957,
+    "seen": 1796482305.3628876,
+    "ast_hash": "9a20286afc0169ace6ae821e78d5a43c",
+    "semantic_hash": ""
+  },
+  "tests/test_node_registry.py": {
+    "mtime": 1793395431.1108239,
+    "seen": 1796482305.362891,
+    "ast_hash": "a6304de16fa1f5d83d40c936e6fd0a0b",
+    "semantic_hash": ""
+  },
+  "tests/test_path_and_secret_hardening.py": {
+    "mtime": 1793395431.179062,
+    "seen": 1796482305.362894,
+    "ast_hash": "26e39074ce0c92d539fea1c93e21ed0e",
+    "semantic_hash": ""
+  },
+  "tests/test_path_validation_smac.py": {
+    "mtime": 1793395431.179062,
+    "seen": 1796482305.3628976,
+    "ast_hash": "0541c2e16f758877f30fb74109768ae6",
+    "semantic_hash": ""
+  },
+  "tests/test_render_deployment.py": {
+    "mtime": 1796510599.8139617,
+    "seen": 1796510617.539644,
+    "ast_hash": "10e849e6831e9f284221ead64f6203bd",
+    "semantic_hash": ""
+  },
+  "tests/test_scenario_completion_status.py": {
+    "mtime": 1796156864.6210024,
+    "seen": 1796482305.3629038,
+    "ast_hash": "8e75350ac310cb2624f3472101eb4d14",
+    "semantic_hash": ""
+  },
+  "tests/test_scenario_queue_releases_on_completion.py": {
+    "mtime": 1794504433.7485535,
+    "seen": 1796482305.362907,
+    "ast_hash": "abd4ec1c77073a0186717523bd778ddf",
+    "semantic_hash": ""
+  },
+  "tests/test_smac_chat_reply_format.py": {
+    "mtime": 1793140370.230891,
+    "seen": 1796482305.3629105,
+    "ast_hash": "63faddf03ab0a400ca6fd957657286e2",
+    "semantic_hash": ""
+  },
+  "tests/test_smac_nav_targets.py": {
+    "mtime": 1793147641.2721996,
+    "seen": 1796482305.3629136,
+    "ast_hash": "f85a5c3bb7c14a968a2b31b5c7547e85",
+    "semantic_hash": ""
+  },
+  "tests/test_suggest_from_findings_fase2.py": {
+    "mtime": 1796603002.321569,
+    "seen": 1796603326.8807933,
+    "ast_hash": "14f5928fb8287542b59bac65a1648511",
+    "semantic_hash": ""
+  },
+  "CHANGELOG.md": {
+    "mtime": 1794809660.6779535,
+    "seen": 1796482305.3629203,
+    "ast_hash": "63a56bd883d7539d1347b074dd94c9e5",
+    "semantic_hash": ""
+  },
+  "INFORME_AVANCE_NEBULA.md": {
+    "mtime": 1794433542.4617414,
+    "seen": 1796482305.3629239,
+    "ast_hash": "dd54d81039987a456c45573866e44714",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1796521298.1205113,
+    "seen": 1796521453.131593,
+    "ast_hash": "0e41285c1181d13b4fec5a45f15cbdae",
+    "semantic_hash": ""
+  },
+  "analysis/README.md": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3629298,
+    "ast_hash": "03f73da5e87f30dc9c4e6715407b1ac3",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/developerguide.md": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362933,
+    "ast_hash": "2bbb4e6081f1fecb8c27d82f563ed086",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/index.md": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3629363,
+    "ast_hash": "43b6d904fe1976158f84dd31bea0ab2d",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/installation.md": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3629398,
+    "ast_hash": "8bdca9f2a715c4ef84e1c16ff4a3018c",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/smac.md": {
+    "mtime": 1794809529.4953563,
+    "seen": 1796482305.3629434,
+    "ast_hash": "1c8bf01c5c6a1a65accef53c76348800",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/userguide.md": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3629465,
+    "ast_hash": "3b6350780ebbdc956afac55fc9b25367",
+    "semantic_hash": ""
+  },
+  "docs/adr/0001-identity-source-of-truth.md": {
+    "mtime": 1795588197.4825168,
+    "seen": 1796482305.3629496,
+    "ast_hash": "782ee750c50e1abf23d0364a4101dfa2",
+    "semantic_hash": ""
+  },
+  "docs/adr/0001-smac-crewai-multiagent.md": {
+    "mtime": 1793133517.8752673,
+    "seen": 1796482305.362953,
+    "ast_hash": "5b91712d0a55961986194c52a4ace3c2",
+    "semantic_hash": ""
+  },
+  "docs/adr/0002-secret-generation.md": {
+    "mtime": 1795588197.4834142,
+    "seen": 1796482305.3629565,
+    "ast_hash": "b54e6d6cc75797f46da371e9ddce2bb5",
+    "semantic_hash": ""
+  },
+  "docs/agentic-architecture.md": {
+    "mtime": 1793942608.2013426,
+    "seen": 1796482305.36296,
+    "ast_hash": "953713501c6e8939e43f1242cf3d3b45",
+    "semantic_hash": ""
+  },
+  "docs/agentic-crew.md": {
+    "mtime": 1793137042.7121563,
+    "seen": 1796482305.3629637,
+    "ast_hash": "80577f155b7e3a7bf4a53512464d0e3d",
+    "semantic_hash": ""
+  },
+  "mejoras_a.txt": {
+    "mtime": 1796166476.7506223,
+    "seen": 1796482305.3629668,
+    "ast_hash": "a0d0a6289f45066e60da3b27d675e71f",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/maintenance.html": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.36297,
+    "ast_hash": "fb0494e127be80f4179444f1314f2bd4",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/templates/401.html": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3629751,
+    "ast_hash": "a1e1de507ef4b78b0479a2f5d744e14c",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/templates/403.html": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3629801,
+    "ast_hash": "e07cdb32ed9c3fc2f92224fc15d78f08",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/templates/404.html": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.362986,
+    "ast_hash": "d28e1ad672bb809f6a3fde066fd4037f",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/templates/405.html": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3629916,
+    "ast_hash": "91524aa6f9ea6aa608124f346cf433cb",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/templates/413.html": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3629978,
+    "ast_hash": "2194123048a74b88a3e0da3514658d2e",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/templates/_viz_libs.html": {
+    "mtime": 1794812372.238072,
+    "seen": 1796482305.3630033,
+    "ast_hash": "bd4a29ccdb50eae0354e9ce653301033",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/templates/admin.html": {
+    "mtime": 1793395470.8083518,
+    "seen": 1796482305.363008,
+    "ast_hash": "a38db12c87b7bb29f2d9779ce952398c",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/templates/dashboard.html": {
+    "mtime": 1796681502.6741664,
+    "seen": 1796681524.9186094,
+    "ast_hash": "1e13827419e610f6173f4abb64f8784f",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/templates/deployment.html": {
+    "mtime": 1796606648.6558619,
+    "seen": 1796607071.9206643,
+    "ast_hash": "efa8d72589115765a9587e601d0627cd",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/templates/index.html": {
+    "mtime": 1794812409.655083,
+    "seen": 1796482305.3630226,
+    "ast_hash": "0803490c1254d5971d59272fd081fbf8",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/templates/layout.html": {
+    "mtime": 1796482286.7111099,
+    "seen": 1796482305.363028,
+    "ast_hash": "59b0c43c7f80e7cbb8470122ca1a7150",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/templates/login.html": {
+    "mtime": 1796482286.8591948,
+    "seen": 1796482305.363032,
+    "ast_hash": "b7054e3518aba9b60a98c4b903d5be37",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/templates/monitor.html": {
+    "mtime": 1796676143.320071,
+    "seen": 1796676652.681765,
+    "ast_hash": "bb13446e6a0e6c1515667fcea8b18c5b",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/templates/nb_chat.html": {
+    "mtime": 1796601821.6761436,
+    "seen": 1796601909.0993545,
+    "ast_hash": "6b3d7b91cb595116b933be8e3befba88",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/templates/private.html": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3630464,
+    "ast_hash": "f4122d1f508ffaa000f9c2c8a37243c1",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/templates/register.html": {
+    "mtime": 1792010689.1173236,
+    "seen": 1796482305.3630512,
+    "ast_hash": "68205c9ffa63bae27a22299421f81a70",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/templates/settings.html": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3630567,
+    "ast_hash": "cbd496e8f14ce6ee72d26ec1f62864e1",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/templates/smac_chat.html": {
+    "mtime": 1793395470.8083518,
+    "seen": 1796482305.3630612,
+    "ast_hash": "10a49d80d1242f7ddaac2448e9f38908",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/templates/statistics.html": {
+    "mtime": 1796682477.5897467,
+    "seen": 1796682483.2184536,
+    "ast_hash": "b4695d75ddb657e8f12d4d57720c225c",
+    "semantic_hash": ""
+  },
+  "Proporsal Proyecto_Applicaciones_Web.pdf": {
+    "mtime": 1794431565.8119454,
+    "seen": 1796482305.3630724,
+    "ast_hash": "82b5246d688c626a1f554afb509868e6",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/static/nebula-logo.pdf": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.363079,
+    "ast_hash": "f48c5af801aceb10d279ab2afb1731a6",
+    "semantic_hash": ""
+  },
+  "propuesta/diapositivas-propuesta.pdf": {
+    "mtime": 1792018649.9045973,
+    "seen": 1796482305.3630853,
+    "ast_hash": "66deb9b68f51270bbd9ac73907fa878c",
+    "semantic_hash": ""
+  },
+  "propuesta/propuesta-smac-nebula.pdf": {
+    "mtime": 1792018648.2685595,
+    "seen": 1796482305.3630912,
+    "ast_hash": "346e1f073ba669c71dd9cfa03f80d431",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/static/armasuisse.jpg": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3630974,
+    "ast_hash": "c4e196d5e72c7ae02360bb211a1536e5",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/static/developerguide/structure.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.363103,
+    "ast_hash": "b2b6a3925859ebfec77ca4c04c1f8f99",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/static/docker-required-options.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.363108,
+    "ast_hash": "9f0abbd10b171b042c436b29380191e2",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/static/nebula-logo.jpg": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.363115,
+    "ast_hash": "2acc7bc41461b50e5521ba86f3f7675b",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/static/nebula-mockup.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.363119,
+    "ast_hash": "67dfbb9e3905525421f2b17129af7149",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/static/umu.jpg": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3631225,
+    "ast_hash": "583d122f1697cad6f5b2b1545fd8087d",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/static/userguide/deployment.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3631258,
+    "ast_hash": "540f55b24c352fd4bc3727fac42ffcb2",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/static/userguide/frontend.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.363129,
+    "ast_hash": "add5743226761826e469482ca2299bd1",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/static/userguide/monitor.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3631322,
+    "ast_hash": "95b13a3c342564f091bc82042c72a215",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/static/userguide/nebula-dashboard.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3631356,
+    "ast_hash": "2bfe7bff43151cc54311c7f93a00a760",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/static/userguide/realtime-images.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3631387,
+    "ast_hash": "6d84e4d8ff3fd8cd8371dd76752daf02",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/static/userguide/realtime-scalars.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3631415,
+    "ast_hash": "947d93d13662de275a4861c85d9ffce6",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/static/userguide/realtime-time-series.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3631449,
+    "ast_hash": "5a4ebb27bd722e962224064e15197e2a",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/static/userguide/running_nebula.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.363148,
+    "ast_hash": "3df22183bd1f23438f61aafe9b1ef600",
+    "semantic_hash": ""
+  },
+  "docs/_prebuilt/static/uzh.jpg": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3631516,
+    "ast_hash": "8d78ab2f1b4e42093df74ba2fb19ad19",
+    "semantic_hash": ""
+  },
+  "evidencia/01_git_status.png": {
+    "mtime": 1793409381.836713,
+    "seen": 1796482305.3631544,
+    "ast_hash": "0e7c810fc0edcbc48c012b281829f5b7",
+    "semantic_hash": ""
+  },
+  "evidencia/02_entorno.png": {
+    "mtime": 1793409398.8371255,
+    "seen": 1796482305.3631577,
+    "ast_hash": "4a5d08dbb25ea3d5dd8ef4717159268a",
+    "semantic_hash": ""
+  },
+  "evidencia/03_health_local.png": {
+    "mtime": 1793409880.120876,
+    "seen": 1796482305.3631608,
+    "ast_hash": "250970a1dce7a7f91b6badf14cbf0dea",
+    "semantic_hash": ""
+  },
+  "evidencia/04_lint_tests_local.png": {
+    "mtime": 1793409908.82558,
+    "seen": 1796482305.363164,
+    "ast_hash": "ace2b29b4c458e1fafd8181873fa5bf7",
+    "semantic_hash": ""
+  },
+  "evidencia/05_commit_push.png": {
+    "mtime": 1793409934.0501988,
+    "seen": 1796482305.3631673,
+    "ast_hash": "3c360111b0ec88d57c8052254cdc6fb4",
+    "semantic_hash": ""
+  },
+  "evidencia/06_lint_failure.png": {
+    "mtime": 1793410015.5368588,
+    "seen": 1796482305.3631704,
+    "ast_hash": "7b4f8e035728b68f090ff566c5ffc885",
+    "semantic_hash": ""
+  },
+  "evidencia/07_test_failure.png": {
+    "mtime": 1793410124.9694357,
+    "seen": 1796482305.363174,
+    "ast_hash": "345eb82f15af69fece0367e75a724721",
+    "semantic_hash": ""
+  },
+  "evidencia/08_pr_checks.png": {
+    "mtime": 1793410194.4315357,
+    "seen": 1796482305.3631778,
+    "ast_hash": "9fa379dd81453e3d192430dd04e4f9b1",
+    "semantic_hash": ""
+  },
+  "evidencia/09_ci_green.png": {
+    "mtime": 1793410207.7529757,
+    "seen": 1796482305.3631809,
+    "ast_hash": "ebae6f1aa05116a9d43dcf2e1802e9f8",
+    "semantic_hash": ""
+  },
+  "evidencia/10_pr_merged.png": {
+    "mtime": 1793410277.5689707,
+    "seen": 1796482305.3631842,
+    "ast_hash": "c67ab01be12ed208d091a8310cb15c33",
+    "semantic_hash": ""
+  },
+  "evidencia/11_main_green.png": {
+    "mtime": 1793410289.1730568,
+    "seen": 1796482305.3631876,
+    "ast_hash": "6471b35c9456653cd8f225c4fc10801c",
+    "semantic_hash": ""
+  },
+  "evidencia/12_branch_protection.png": {
+    "mtime": 1793410299.0671656,
+    "seen": 1796482305.363191,
+    "ast_hash": "71925c5d57e02b643e4fc038c96fc259",
+    "semantic_hash": ""
+  },
+  "evidencia/13_docker_build_run.png": {
+    "mtime": 1793410395.353536,
+    "seen": 1796482305.3631938,
+    "ast_hash": "d2be934027eacb4d51e2481f93ae9acf",
+    "semantic_hash": ""
+  },
+  "evidencia/14_render_live.png": {
+    "mtime": 1793415318.769797,
+    "seen": 1796482305.363197,
+    "ast_hash": "7a800518a56b1365d0223e32eda3c4d0",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/css/images/layers-2x.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3632004,
+    "ast_hash": "4f0283c6ce28e888000e978e537a6a56",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/css/images/layers.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3632038,
+    "ast_hash": "a6137456ed160d7606981aa57c559898",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/css/images/marker-icon-2x.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3632066,
+    "ast_hash": "401d815dc206b8dc1b17cd0e37695975",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/css/images/marker-icon.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.36321,
+    "ast_hash": "2273e3d8ad9264b7daa5bdbf8e6b47f8",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/css/images/marker-shadow.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.363214,
+    "ast_hash": "44a526eed258222515aa21eaffd14a96",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/images/android-chrome-192x192.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.363218,
+    "ast_hash": "a5b10ea13c260580df11625f0fb90b3a",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/images/android-chrome-512x512.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3632212,
+    "ast_hash": "80ea917884710973f762ff0dfaa05cab",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/images/apple-touch-icon.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3632247,
+    "ast_hash": "bd99bfb4facf6c7275b569627b72c227",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/images/balancediid.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3632283,
+    "ast_hash": "e04c42e4a5525120ccbc03b97ba01c4e",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/images/device.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3632317,
+    "ast_hash": "59e672c8860be635801789e95d4011ff",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/images/dirichlet_noniid.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.363235,
+    "ast_hash": "1e7d1a64d0704b28d07e91303a8b38ba",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/images/drone.svg": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.363238,
+    "ast_hash": "f58bb6603bec324e9c86d43ef6de9415",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/images/drone_offline.svg": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3632417,
+    "ast_hash": "286e588fdbc5cecac288cee536124d15",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/images/favicon-16x16.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3632448,
+    "ast_hash": "e60c9e13948c649dbe30ffbafb03b21b",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/images/favicon-32x32.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3632479,
+    "ast_hash": "96f38d32b9d11afe34a9f12e5a1b6304",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/images/mstile-150x150.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3632517,
+    "ast_hash": "8d9321bc20dd4b71b578a2a1981e7352",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/images/nebula-icon-white.svg": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3632548,
+    "ast_hash": "2af11f5021c101e570b7d667c505b264",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/images/nebula-logo.jpg": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3632581,
+    "ast_hash": "2acc7bc41461b50e5521ba86f3f7675b",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/images/percentage.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3632612,
+    "ast_hash": "6b666c6a940afa6d9713ea0590cacaf2",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/images/physical-device.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3632643,
+    "ast_hash": "99ade1dd0fd170d855c2b1151c887a12",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/images/safari-pinned-tab.svg": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3632677,
+    "ast_hash": "d5afd467a62d50565386aca4c29c9024",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/static/images/unbalanceiid.png": {
+    "mtime": 1781255862.0,
+    "seen": 1796482305.3632708,
+    "ast_hash": "718adf57baa472cf4b01ad90f717fbfa",
+    "semantic_hash": ""
+  },
+  "scripts/run_agent_campaign.py": {
+    "mtime": 1796620307.338663,
+    "seen": 1796620326.8431745,
+    "ast_hash": "1ab47b0c6a037d09a9c4de6b007b9a08",
+    "semantic_hash": ""
+  },
+  "tests/test_round_barrier.py": {
+    "mtime": 1796695863.1228294,
+    "seen": 1796695870.1332846,
+    "ast_hash": "bd57d05946507ec38a5e48b25e6ea168",
+    "semantic_hash": ""
+  },
+  "tests/test_smac_suggestion_guards.py": {
+    "mtime": 1796608002.4199288,
+    "seen": 1796608076.9936023,
+    "ast_hash": "69ea74cac7762843d1a51d4d6622b0a6",
+    "semantic_hash": ""
+  },
+  "nebula/core/models/cifar10/mlp.py": {
+    "mtime": 1796606546.4403155,
+    "seen": 1796606565.894006,
+    "ast_hash": "2bfea55c1a33e5bff42241ca13c4fad0",
+    "semantic_hash": ""
+  },
+  "tests/test_scenario_container_names.py": {
+    "mtime": 1796610585.5778184,
+    "seen": 1796610791.942977,
+    "ast_hash": "6147d05e2c4d77fc26c716a38ad7e976",
+    "semantic_hash": ""
+  },
+  "nebula/frontend/metrics/synthetic.py": {
+    "mtime": 1796682477.4457448,
+    "seen": 1796682483.2179456,
+    "ast_hash": "d7bf63ab2305f0e263cfa4c3da836280",
+    "semantic_hash": ""
+  },
+  "tests/test_metrics_synthetic_demo.py": {
+    "mtime": 1796696381.2283938,
+    "seen": 1796696400.4045014,
+    "ast_hash": "9103c586f1a99c798814dd8779c1429a",
+    "semantic_hash": ""
+  },
+  "DEMO/recorrido-nebula.mp4": {
+    "mtime": 1796687542.530587,
+    "seen": 1796695761.7587056,
+    "ast_hash": "38b0de7d9f410bca7c1e2a01d9144a31",
+    "semantic_hash": ""
+  },
+  "artifacts/nebula-recorrido-demo.mp4": {
+    "mtime": 1796685956.1714222,
+    "seen": 1796695761.7587106,
+    "ast_hash": "8f98f63ed349ea9ce1308a2ea3fe17f5",
+    "semantic_hash": ""
+  }
+}

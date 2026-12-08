@@ -274,7 +274,9 @@ class Monitor {
                                 scenario_name: node.scenario_name,
                                 hash: node.hash,
                                 malicious: node.malicious,
-                                status: node.status
+                                status: node.status,
+                    synthetic: node.synthetic,
+                                synthetic: node.synthetic
                             };
 
                             if (!nodeData.status) {
@@ -353,7 +355,8 @@ class Monitor {
                     federation: node.federation,
                     round: node.round,
                     malicious: node.malicious,
-                    status: node.status
+                    status: node.status,
+                    synthetic: node.synthetic
                 };
 
                 this.log('Processed node data:', nodeData);
@@ -1493,7 +1496,8 @@ class Monitor {
                     scenario_name: node.scenario_name,
                     hash: node.hash,
                     malicious: node.malicious,
-                    status: node.status
+                    status: node.status,
+                    synthetic: node.synthetic
                 };
 
                 if (!nodeData.status) {
@@ -1556,6 +1560,10 @@ class Monitor {
                 if (stopButton) {
                     stopButton.style.display = 'none';
                 }
+                break;
+            case 'synthetic':
+                statusBadge.className = 'badge bg-danger-subtle text-danger px-3 py-2 ms-3';
+                statusBadge.innerHTML = '<i class="fa fa-flask me-2"></i>Demostración';
                 break;
             case 'finished':
                 statusBadge.className = 'badge bg-danger-subtle text-danger px-3 py-2 ms-3';
@@ -1655,6 +1663,10 @@ class Monitor {
                 nodeRow.appendChild(td);
             });
 
+            if (data.synthetic && nodeRow.lastElementChild) {
+                nodeRow.lastElementChild.innerHTML = '<span class="text-muted">—</span>';
+            }
+
             // Add row to table
             tableBody.appendChild(nodeRow);
             this.log('New row created with initial values for node:', data.uid);
@@ -1744,6 +1756,9 @@ class Monitor {
                         </ul>
                     </div>
                 `;
+                if (data.synthetic) {
+                    actionsCell.innerHTML = '<span class="text-muted">—</span>';
+                }
             }
         } catch (error) {
             this.error('Error updating table cells:', error);

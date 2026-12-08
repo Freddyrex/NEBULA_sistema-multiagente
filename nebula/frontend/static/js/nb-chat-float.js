@@ -37,6 +37,7 @@
   var READY_RESET_MS = CFG.chatReadyResetMs || 5000;
   var _mqDock = (window.matchMedia ? window.matchMedia("(min-width: " + BREAKPOINT_DOCK + "px)") : null);
   var HIST_KEY = "nb_chat_hist_v1";
+  var AUTO_APPLY_KEY = "nebula.smac.autoApply.v1";
   var HIST_MAX_MSG = CFG.histMaxMsg || 60,
     HIST_MAX_SC = CFG.histMaxSc || 15,
     HIST_MAX_LEN = CFG.histMaxLen || 2000;
@@ -250,6 +251,8 @@
       rateLimited: "Demasiados mensajes seguidos. Espera unos segundos e inténtalo de nuevo.",
       confirmFail: "No se pudo confirmar la acción. Inténtalo de nuevo.",
       done: "Hecho: ", failed: "No se pudo ejecutar: ",
+      autoApplying: "Aceptando sugerencia automáticamente…",
+      suggestionAccepted: "Sugerencia aceptada y aplicada",
       confirm: "Confirmar", reject: "Rechazar", goTo: "Abrir",
       propose: "Proponer", autoPaused: "Simulación pausada por sugerencia pendiente.",
       resumeBtn: "Reanudar", resumed: "Simulación reanudada.",
@@ -291,6 +294,8 @@
       rateLimited: "Too many messages in a row. Wait a few seconds and try again.",
       confirmFail: "Could not confirm the action. Try again.",
       done: "Done: ", failed: "Could not run it: ",
+      autoApplying: "Automatically accepting suggestion…",
+      suggestionAccepted: "Suggestion accepted and applied",
       confirm: "Confirm", reject: "Dismiss", goTo: "Open",
       propose: "Propose", autoPaused: "Simulation paused for pending suggestion.",
       resumeBtn: "Resume", resumed: "Simulation resumed.",
@@ -336,6 +341,20 @@
       if (["statistics", "deployment", "smac"].indexOf(name.toLowerCase()) < 0) return name;
     }
     return "";
+  }
+
+  function getPermMode(sc) {
+    try {
+      var shared = localStorage.getItem(AUTO_APPLY_KEY);
+      if (shared !== null) return shared === "true" ? "allowAgg" : "ask";
+      /* Migrate a saved preference from older per-scenario versions once. */
+      var legacy = localStorage.getItem("smac_perm_mode:" + (sc || "default")) || "ask";
+      localStorage.setItem(AUTO_APPLY_KEY, String(legacy === "allowAgg"));
+      window.dispatchEvent(new CustomEvent("nebula:smac-auto-apply-changed", {
+        detail: { enabled: legacy === "allowAgg" }
+      }));
+      return legacy === "allowAgg" ? "allowAgg" : "ask";
+    } catch (e) { return "ask"; }
   }
 
   function loggedIn() {
@@ -501,21 +520,7 @@
       dockBtn.hidden = true;
     }
   }
-  try { setupPermSelector(); } catch (e) {}
   /* Arrastre en modo flotante (se recuerda la posición) */
-  function restoreFloatPos() {
-    var head = document.querySelector("#nb-chat .nb-chat__head");
-    if (!head || head.querySelector(".nb-perm")) return;
-    var sel = document.createElement("select");
-    sel.className = "nb-perm";
-    sel.title = t("permissionMode");
-    var o1 = document.createElement("option"); o1.value = "ask"; o1.textContent = t("askAlways"); sel.appendChild(o1);
-    var o2 = document.createElement("option"); o2.value = "allowAgg"; o2.textContent = t("allowAggregator"); sel.appendChild(o2);
-    sel.addEventListener("change", function () { setPermMode(currentScenario(), sel.value); });
-    sel.value = getPermMode(currentScenario());
-    var dock = head.querySelector(".nb-chat__dock");
-    if (dock) head.insertBefore(sel, dock); else head.appendChild(sel);
-  }
   function restoreFloatPos() {
     try {
       var p = JSON.parse(localStorage.getItem("nb_chat_pos") || "null");
@@ -641,6 +646,30 @@
       toggleName();
     }
 
+    var autoAcceptAggregator = getPermMode(scenario) === "allowAgg"
+      && action.kind === "select_aggregator" && !readOnly();
+    var autoStatus = null;
+    if (autoAcceptAggregator) {
+      autoStatus = document.createElement("div");
+      autoStatus.className = "nb-action__line small text-muted";
+      autoStatus.textContent = t("autoApplying");
+      card.appendChild(autoStatus);
+      okBtn.hidden = true;
+      noBtn.hidden = true;
+      card.__onActionResult = function (success) {
+        if (success) {
+          btns.remove();
+          autoStatus.textContent = "✅ " + t("suggestionAccepted");
+          autoStatus.className = "nb-action__line small text-success";
+        } else {
+          autoStatus.textContent = t("failed") + (action.description || action.kind || "");
+          autoStatus.className = "nb-action__line small text-warning";
+          okBtn.hidden = false;
+          noBtn.hidden = false;
+        }
+      };
+    }
+
     okBtn.addEventListener("click", function () {
       okBtn.disabled = true; noBtn.disabled = true;
       confirmAction(action.id, true, nameInput ? nameInput.value.trim() : "", card);
@@ -651,6 +680,9 @@
     });
     log.appendChild(card);
     log.scrollTop = log.scrollHeight;
+    if (autoAcceptAggregator) {
+      confirmAction(action.id, true, "", card);
+    }
   }
 
   /* Destinos de navegación: un botón por destino, en una sola tarjeta. */
@@ -687,7 +719,8 @@
         var note = document.createElement("div");
         note.style.marginTop = "8px";
         note.style.fontSize = "13px";
-        note.textContent = r.ok
+        var succeeded = !!(r.ok && r.d && r.d.ok !== false);
+        note.textContent = succeeded
           ? (t("done") + (r.d.detail || r.d.result || r.d.message || "…"))
           : (t("failed") + (r.d.detail || r.d.error || "…"));
         card.appendChild(note);
@@ -696,7 +729,10 @@
           try { _renderNodeResults(card, r, currentScenario()); } catch (e) {}
         }
         if (card && card.__setState) {
-          try { card.__setState(r.ok ? "stateDone" : (r.d && r.d.error ? "stateFailed" : "stateRejected")); } catch (e) {}
+          try { card.__setState(succeeded ? "stateDone" : (r.d && r.d.error ? "stateFailed" : "stateRejected")); } catch (e) {}
+        }
+        if (card && card.__onActionResult) {
+          try { card.__onActionResult(succeeded, r.d || {}); } catch (e) {}
         }
         log.scrollTop = log.scrollHeight;
       })
@@ -896,11 +932,14 @@
       var previous = (s.params && s.params.previous) || null;
       var from = previous !== null && previous !== undefined ? previous : "?";
       var to = _changeLabel(change);
-      /* Fase 6: modo de permisos — permitir agregador en esta simulación (solo select_aggregator). */
+      /* La preferencia global controla todas las simulaciones abiertas desde esta UI. */
       var sc2 = sc;
-      var permMode = "ask";
-      try { permMode = localStorage.getItem("smac_perm_mode:" + (sc2 || "default")) || "ask"; } catch (e) {}
-      if (permMode === "allowAgg" && s.kind === "select_aggregator" && !readOnly()) {
+      var permMode = getPermMode(sc2);
+      /* El mensaje de sugerencia debe entrar al historial antes de cualquier
+         ejecución automática; el operador conserva el motivo y el cambio. */
+      addMsg("agent", "💡 " + (s.title || s.kind) + " — " + from + " → " + to);
+      if (permMode === "allowAgg" && ["select_aggregator", "aggregator"].indexOf(s.kind) >= 0 && !readOnly()) {
+        addMsg("agent", "⚙ " + (locale() === "es" ? "Aplicando sugerencia automáticamente…" : "Automatically applying suggestion…"));
         fetch(API.smacPropose || "/platform/smac/propose", {
           method: "POST", headers: { "Content-Type": "application/json" },
           credentials: "same-origin",
@@ -913,13 +952,21 @@
               fetch(API.smacConfirm || "/platform/smac/chat/confirm", {
                 method: "POST", headers: { "Content-Type": "application/json" },
                 credentials: "same-origin", body: JSON.stringify({ id: r.d.id, confirm: true })
-              }).then(function () {}).catch(function () {});
+              }).then(readJson).then(function (result) {
+                var message = result.ok && result.d && result.d.ok
+                  ? (result.d.detail || (locale() === "es" ? "Sugerencia aplicada." : "Suggestion applied."))
+                  : ((result.d && (result.d.detail || result.d.error)) || (locale() === "es" ? "No se pudo aplicar la sugerencia." : "Could not apply the suggestion."));
+                addMsg("agent", (result.ok && result.d && result.d.ok ? "✅ " : "❌ ") + message);
+              }).catch(function (err) {
+                addMsg("agent", "❌ " + (locale() === "es" ? "No se pudo confirmar la sugerencia: " : "Could not confirm suggestion: ") + (err && err.message ? err.message : ""));
+              });
             }
           })
-          .catch(function () {});
+          .catch(function (err) {
+            addMsg("agent", "❌ " + (locale() === "es" ? "No se pudo proponer la sugerencia: " : "Could not propose suggestion: ") + (err && err.message ? err.message : ""));
+          });
         return;
       }
-      addMsg("agent", "💡 " + (s.title || s.kind) + " — " + from + " → " + to);
       var card = document.createElement("div");
       card.className = "nb-msg nb-msg--action";
       /* por qué: evidencia */

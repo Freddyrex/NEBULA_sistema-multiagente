@@ -109,6 +109,16 @@ def test_completed_scenario_never_suggests():
     assert sugg == [] and rejected == []
 
 
+def test_round_zero_has_no_suggestions_or_false_no_conviene_verdict():
+    sugg, rejected = suggest_from_findings(
+        [_finding("low_recall", evidence=["recall 0.2"])],
+        measured={"rounds_completed": 0},
+        declared={"n_nodes": 5, "federation": "DFL", "iid": False},
+    )
+    assert sugg == []
+    assert rejected == []
+
+
 def test_classify_change_hot_vs_structural():
     assert classify_change({"kind": "aggregator", "algorithm": "Krum"}) == "hot"
     assert classify_change({"kind": "rounds", "total_rounds": 9}) == "hot"
