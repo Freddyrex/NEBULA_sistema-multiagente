@@ -136,6 +136,13 @@
         font-size: 0.62rem;
         white-space: nowrap;
     }
+    .stats-pill--demo {
+        border-color: rgba(214, 69, 69, 0.45);
+        background: rgba(214, 69, 69, 0.12);
+        color: #c0392b;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+    }
 
     .stats-verdict {
         margin-top: 12px;
@@ -747,8 +754,11 @@
         });
         var parentStatus = String(parentMeta.status || '').toLowerCase();
         var interrupted = ['stopped', 'failed', 'error', 'paused'].indexOf(parentStatus) >= 0;
+        var synthetic = !!parentMeta.synthetic;
         return {id: parent, title: parentMeta.title || parent,
-          label: interrupted ? 'Corrida original interrumpida' : 'Corrida original',
+          label: synthetic ? 'Baseline local-only (sintético)'
+            : (interrupted ? 'Corrida original interrumpida' : 'Corrida original'),
+          synthetic: synthetic,
           rounds_completed: num(parentMeta.rounds_completed), metrics: metrics};
       });
     }).catch(function(){ return null; });
@@ -773,14 +783,19 @@
 
   function renderScenario(meta) {
     var status = document.getElementById('stats-status');
-    status.textContent = statusLabel(meta.status);
-    status.className = 'stats-status ' + statusClass(meta.status);
+    var isDemo = !!meta.synthetic;
+    status.textContent = isDemo ? 'Demostración' : statusLabel(meta.status);
+    status.className = 'stats-status ' + (isDemo ? 'stats-status--warn' : statusClass(meta.status));
     document.getElementById('stats-scenario').textContent = meta.name || scenario || '—';
 
     var pills = document.getElementById('stats-meta-pills');
     pills.textContent = '';
     function addPill(text) {
       if (text) pills.appendChild(el('span', 'stats-pill', text));
+    }
+    if (isDemo) {
+      addPill(meta.synthetic_label || 'SINTÉTICO · no medido');
+      if (pills.lastChild) pills.lastChild.className = 'stats-pill stats-pill--demo';
     }
     var completed = num(meta.rounds_completed);
     var total = num(meta.rounds_total);
@@ -798,6 +813,14 @@
   function renderVerdict(changes, checkpoints) {
     verdictHost.textContent = '';
     verdictHost.appendChild(el('strong', null, 'Resumen de impacto'));
+    var isDemo = !!(lastRender && lastRender.meta && lastRender.meta.synthetic);
+    if (isDemo) {
+      verdictHost.appendChild(el('p', null,
+        'Demostración sintética: las curvas se basan en métricas globales de ' +
+        'referencia (CIFAR10/DFL es una variación); la continuación y los seis ' +
+        'nodos se generan para esta demo. El baseline local-only también es sintético.'));
+      return;
+    }
     if (!changes.length) {
       var failed = (checkpoints || []).filter(function(a){ return a && a.status === 'failed'; }).length;
       var message = failed
@@ -819,6 +842,13 @@
 
   function renderSummary(changes, metricData, comparison) {
     summaryHost.textContent = '';
+    var isDemo = !!(lastRender && lastRender.meta && lastRender.meta.synthetic);
+    if (isDemo) {
+      summaryHost.appendChild(el('div', 'stats-impact-note',
+        'Datos de demostración: las curvas parten de métricas globales de referencia ' +
+        '(CIFAR10/DFL usa una variación); la continuación y la distribución por seis ' +
+        'nodos son sintéticas. La comparación local-only también es sintética.'));
+    }
     if (!changes.length) return;
     var hasBaseline = (metricData || []).some(function(item){ return item.baseline && item.baseline.points.length; });
     var text = changes.every(function(c){ return c.pre_run; })
@@ -833,7 +863,13 @@
   function drawChart(host, item, changes) {
     var box = el('div', 'stats-chart');
     var title = el('div', 'stats-chart-title');
+    var isDemo = !!(lastRender && lastRender.meta && lastRender.meta.synthetic);
     title.appendChild(el('span', 'stats-chart-name', metricLabel(item.name)));
+    if (isDemo) {
+      var demoBadge = el('span', 'stats-pill stats-pill--demo', 'SINTÉTICO');
+      demoBadge.style.marginLeft = '4px';
+      title.appendChild(demoBadge);
+    }
     var last = item.points.length ? item.points[item.points.length - 1] : null;
     if (last) title.appendChild(el('span', 'stats-chart-final', 'fin ' + fmtValue(last.value, item.meta)));
     var baseline = item.baseline || null;
@@ -873,8 +909,10 @@
 
     var sub = el('div', 'stats-chart-sub');
     sub.appendChild(el('span', null, baselineLast
-      ? 'Original r' + baseline.points[0].round + '–r' + baselineLast.round + ' · nueva r' +
-        item.points[0].round + '–r' + last.round
+      ? (isDemo ? 'Baseline sintético r' + baseline.points[0].round + '–r' + baselineLast.round +
+          ' · federado sintético r' + item.points[0].round + '–r' + last.round
+        : 'Original r' + baseline.points[0].round + '–r' + baselineLast.round + ' · nueva r' +
+          item.points[0].round + '–r' + last.round)
       : 'r' + minR + ' → r' + maxR));
     var relevantChanges = changes.filter(function(c){
       return c.pre_run || (c.round !== null && c.round >= minR && c.round <= maxR);
@@ -889,7 +927,8 @@
       ? (hasPreRunChange && changeRounds.length === 1 ? 'Cambio incorporado desde r0'
         : (hasPreRunChange ? 'Cambio en r0 · aplicado tras ' + changeRounds.filter(function(label){ return label !== 'r0'; }).join(', ')
           : 'Aplicado tras ' + changeRounds.join(', ')))
-      : (baselineLast ? 'Comparación observada' : 'Curva completa desde r0')));
+      : (baselineLast ? 'Comparación observada'
+        : (isDemo ? 'Serie sintética · no medida' : 'Curva completa desde r0'))));
     box.appendChild(sub);
 
     var svg = svgEl('svg', {viewBox: '0 0 ' + W + ' ' + H, role: 'img',
@@ -990,7 +1029,8 @@
       legendHost.appendChild(baselineLegend);
       var newRunLegend = el('span');
       newRunLegend.appendChild(el('i', 'stats-series-marker stats-series-marker--new'));
-      newRunLegend.appendChild(document.createTextNode('Nueva corrida con sugerencia'));
+      newRunLegend.appendChild(document.createTextNode(
+        comparison && comparison.synthetic ? 'Federado (sintético)' : 'Nueva corrida con sugerencia'));
       legendHost.appendChild(newRunLegend);
     }
     if (changes.some(function(c){ return c.round !== null && c.round !== undefined; })) {

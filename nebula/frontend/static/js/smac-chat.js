@@ -13,6 +13,8 @@
     const pendingEl = document.getElementById("smac-pending");
     const copyBtn = document.getElementById("smac-copy");
     const langBtn = document.getElementById("smac-lang");
+    let autoApplyBtn = null;
+    const AUTO_APPLY_KEY = "nebula.smac.autoApply.v1";
 
     /* ---------- i18n ES/EN (§2.6: un solo idioma por sesión de UI) ---------- */
     const I18N = {
@@ -60,6 +62,10 @@
             verifTitle: "Verificaciones", noVerif: "sin verificaciones",
             autoPaused: "Pausado por sugerencia pendiente", resume: "Reanudar",
             accept: "Aceptar", decline: "Rechazar", acceptNewRun: "Requiere una nueva ejecución",
+            autoApplyOff: "Auto: no", autoApplyOn: "Auto: sí",
+            autoApplyTitle: "Acepta sugerencias de agregador aplicables en caliente. Los cambios que requieren otra ejecución quedan manuales.",
+            autoApplying: "Aceptando sugerencia automáticamente…",
+            suggestionAccepted: "Sugerencia aceptada y aplicada",
             suggestionWhy: "por qué", beforeAfter: "antes → después",
             risk: "riesgo", keepAsIs: "Continuar sin cambiar",
             perNode: "resultado por nodo", nodesMissing: "sin respuesta",
@@ -112,6 +118,10 @@
             verifTitle: "Verifications", noVerif: "no verifications",
             autoPaused: "Paused for pending suggestion", resume: "Resume",
             accept: "Accept", decline: "Dismiss", acceptNewRun: "Requires a new run",
+            autoApplyOff: "Auto: off", autoApplyOn: "Auto: on",
+            autoApplyTitle: "Automatically accept aggregator suggestions that can be applied live. Changes that need a new run stay manual.",
+            autoApplying: "Automatically accepting suggestion…",
+            suggestionAccepted: "Suggestion accepted and applied",
             suggestionWhy: "why", beforeAfter: "before → after",
             risk: "risk", keepAsIs: "Continue without changing",
             perNode: "per-node result", nodesMissing: "no response",
@@ -144,6 +154,7 @@
         });
         document.documentElement.lang = lang;
         if (langBtn) langBtn.textContent = lang === "es" ? "EN" : "ES";
+        updateAutoApplyButton();
         if (window.NebulaAgent) window.NebulaAgent.setContext({ locale: lang, page: location.pathname });
         if (state) render();
     }
@@ -157,6 +168,53 @@
     let selected = null;
     let autoRefresh = true;
     let timer = null;
+    let autoApplySuggestions = false;
+    const autoApplyInFlight = new Set();
+    const autoApplyTried = new Set();
+    try { autoApplySuggestions = localStorage.getItem(AUTO_APPLY_KEY) === "true"; } catch (e) {}
+
+    function updateAutoApplyButton() {
+        if (!autoApplyBtn) return;
+        autoApplyBtn.hidden = readOnly();
+        autoApplyBtn.setAttribute("aria-pressed", String(autoApplySuggestions));
+        autoApplyBtn.textContent = t(autoApplySuggestions ? "autoApplyOn" : "autoApplyOff");
+        autoApplyBtn.title = t("autoApplyTitle");
+    }
+    function setupAutoApplyButton() {
+        autoApplyBtn = document.getElementById("nb-chat-auto-apply");
+        if (!autoApplyBtn) return;
+        autoApplyBtn.addEventListener("click", () => {
+            autoApplySuggestions = !autoApplySuggestions;
+            try { localStorage.setItem(AUTO_APPLY_KEY, String(autoApplySuggestions)); } catch (e) {}
+            window.dispatchEvent(new CustomEvent("nebula:smac-auto-apply-changed", {
+                detail: { enabled: autoApplySuggestions }
+            }));
+            if (autoApplySuggestions) autoApplyTried.clear();
+            updateAutoApplyButton();
+            if (state) renderSuggestions();
+        });
+        updateAutoApplyButton();
+    }
+    window.addEventListener("nebula:smac-auto-apply-changed", (event) => {
+        const enabled = !!(event && event.detail && event.detail.enabled);
+        autoApplySuggestions = enabled;
+        try { localStorage.setItem(AUTO_APPLY_KEY, String(enabled)); } catch (e) {}
+        if (enabled) autoApplyTried.clear();
+        updateAutoApplyButton();
+        if (state) renderSuggestions();
+    });
+    window.addEventListener("storage", (event) => {
+        if (!event || event.key !== AUTO_APPLY_KEY) return;
+        autoApplySuggestions = event.newValue === "true";
+        if (autoApplySuggestions) autoApplyTried.clear();
+        updateAutoApplyButton();
+        if (state) renderSuggestions();
+    });
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", setupAutoApplyButton, { once: true });
+    } else {
+        setupAutoApplyButton();
+    }
 
     /* Colores de estado = tokens --nb-* (§2.3). `finished` es un mapeo de
        visualización: escenario completed + nodo stopped/offline. */
@@ -336,8 +394,11 @@
         const st = ((state.status || "unknown") + "").toLowerCase();
         const isRunning = st === "running";
         const isDone = st === "completed" || st === "finished";
-        statusEl.textContent = isDone ? t("statusCompleted") : (isRunning ? t("statusRunning") : (state.status || "unknown"));
-        statusEl.className = "nb-badge" + (isDone ? " nb-badge--ok" : (isRunning ? "" : ""));
+        const isDemo = !!state.synthetic;
+        statusEl.textContent = isDemo ? (state.synthetic_label || "SINTÉTICO · no medido")
+            : (isDone ? t("statusCompleted") : (isRunning ? t("statusRunning") : (state.status || "unknown")));
+        statusEl.className = "nb-badge" + (isDemo ? " nb-badge--warn"
+            : (isDone ? " nb-badge--ok" : (isRunning ? "" : "")));
         const total = roundsTotal();
         const cur = (state.round === null || state.round === undefined) ? "—" : state.round;
         roundEl.textContent = t("round") + " " + cur + (total ? "/" + total : "");
@@ -462,7 +523,14 @@
         const arch = (state && state.architecture) || {};
         const archSuggs = Array.isArray(arch.suggestions) ? arch.suggestions : [];
         const archRej = Array.isArray(arch.rejected) ? arch.rejected : [];
-        const all = suggs.concat(archSuggs);
+        const pending = (state && Array.isArray(state.pending_suggestions)) ? state.pending_suggestions : [];
+        const seen = new Set();
+        const all = suggs.concat(archSuggs, pending).filter((s) => {
+            const key = (s && s.id) || JSON.stringify([s && s.kind, s && s.params]);
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        });
         while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
         /* Sprint 7+: banner de pausa automática con reanudación manual. */
         const ap = (state && state.auto_paused) || {};
@@ -498,6 +566,13 @@
             return;
         }
         all.forEach((s) => {
+            const autoKind = ((s && s.params && s.params.change) || {}).kind || s.kind;
+            const autoKey = scenario() + ":" + autoKind + ":" + JSON.stringify((s && s.params) || {});
+            const acceptedStorageKey = "nebula.smac.accepted.v1:" + scenario();
+            let acceptedKeys = [];
+            try { acceptedKeys = JSON.parse(localStorage.getItem(acceptedStorageKey) || "[]"); } catch (e) {}
+            if (!Array.isArray(acceptedKeys)) acceptedKeys = [];
+            const wasAccepted = acceptedKeys.includes(autoKey);
             const box = document.createElement("div");
             box.className = "smac-card";
             box.style.background = "#e7f1ff";
@@ -510,6 +585,14 @@
             titleText.textContent = (s && s.title ? s.title : s.kind);
             title.appendChild(titleText);
             box.appendChild(title);
+            if (wasAccepted) {
+                const acceptedNote = document.createElement("div");
+                acceptedNote.className = "small text-success mt-1";
+                acceptedNote.textContent = "✅ " + t("suggestionAccepted");
+                box.appendChild(acceptedNote);
+                listEl.appendChild(box);
+                return;
+            }
             /* por qué: evidencia */
             const ev = (s && Array.isArray(s.evidence)) ? s.evidence.slice(0, 4) : [];
             const why = document.createElement("p");
@@ -527,6 +610,7 @@
             if (s && s.params && s.params.cost) box.appendChild(costTable(s.params.cost));
             const row = document.createElement("div");
             row.className = "mt-1";
+            row.dataset.suggestionActions = "true";
             const ok = document.createElement("button");
             ok.className = "btn btn-sm btn-primary me-2";
             ok.textContent = t("accept");
@@ -563,6 +647,26 @@
                 keep.textContent = t("needsConfirm");
             }
             listEl.appendChild(box);
+            const canApplyLive = autoKind === "aggregator" || autoKind === "select_aggregator";
+            if (autoApplySuggestions && canApplyLive && !readOnly()
+                && !autoApplyInFlight.has(autoKey) && !autoApplyTried.has(autoKey)) {
+                autoApplyInFlight.add(autoKey);
+                autoApplyTried.add(autoKey);
+                ok.disabled = true;
+                no.disabled = true;
+                row.hidden = true;
+                const status = appendNote(box, t("autoApplying"), "text-muted");
+                acceptSuggestion(s, ok, no, box).then((applied) => {
+                    if (applied) {
+                        row.remove();
+                        status.textContent = "✅ " + t("suggestionAccepted");
+                        status.className = "mt-1 small text-success";
+                    } else {
+                        row.hidden = false;
+                        status.className = "mt-1 small text-warning";
+                    }
+                }).finally(() => autoApplyInFlight.delete(autoKey));
+            }
         });
         archRej.forEach((r) => {
             const box = document.createElement("div");
@@ -602,12 +706,13 @@
         note.className = "mt-1 small" + (cls ? " " + cls : "");
         note.textContent = text;
         box.appendChild(note);
+        return note;
     }
 
     /* Fase 3: una sola tarjeta Aceptar/Rechazar; Aceptar encadena
        /propose → /chat/confirm con el token single-use oculto. */
     async function acceptSuggestion(s, ok, no, box) {
-        if (!scenario()) { alert(t("loadFirst")); return; }
+        if (!scenario()) { alert(t("loadFirst")); return false; }
         ok.disabled = true; no.disabled = true;
         try {
             const res = await fetch(API.smacPropose, {
@@ -616,17 +721,34 @@
                 body: JSON.stringify({ scenario: scenario(), kind: s.kind, params: s.params || {},
                                        description: (s.title || s.kind) + ": " + (s.reason || "") }),
             });
-            if (res.status === 401) { alert(t("sessionExpired")); return; }
+            if (res.status === 401) { alert(t("sessionExpired")); return false; }
             const action = await res.json();
             if (!action || !action.id) {
                 appendNote(box, "❌ " + ((action && (action.error || action.detail)) || "…"), "text-danger");
                 ok.disabled = false; no.disabled = false;
-                return;
+                return false;
             }
-            await confirmAction(action.id, true, box, ok, no, null);
+            const result = await confirmAction(action.id, true, box, ok, no, null);
+            const applied = !!(result && result.ok && !result.partial);
+            if (applied) {
+                const key = scenario() + ":" + (((s.params && s.params.change) || {}).kind || s.kind)
+                    + ":" + JSON.stringify(s.params || {});
+                const storageKey = "nebula.smac.accepted.v1:" + scenario();
+                let accepted = [];
+                try { accepted = JSON.parse(localStorage.getItem(storageKey) || "[]"); } catch (e) {}
+                if (!Array.isArray(accepted)) accepted = [];
+                if (!accepted.includes(key)) accepted.push(key);
+                try { localStorage.setItem(storageKey, JSON.stringify(accepted.slice(-100))); } catch (e) {}
+                const actionRow = box.querySelector("[data-suggestion-actions]");
+                const wasAutoApplying = !!(actionRow && actionRow.hidden);
+                if (actionRow) actionRow.remove();
+                if (!wasAutoApplying) appendNote(box, "✅ " + t("suggestionAccepted"), "text-success");
+            }
+            return applied;
         } catch (e) {
             appendNote(box, t("proposeFailed") + ": " + e, "text-danger");
             ok.disabled = false; no.disabled = false;
+            return false;
         }
     }
 
@@ -1039,7 +1161,7 @@
             const data = await res.json();
             appendNote(box, (data.ok ? "✅ " : "❌ ") + (data.detail || JSON.stringify(data)),
                        data.ok ? "text-success" : "text-danger");
-            if (data.retryable) { ok.disabled = false; no.disabled = false; }
+            if (data.retryable || (confirm && !data.ok)) { ok.disabled = false; no.disabled = false; }
             /* Fase 3: resultado por nodo + parcial NO reanuda en silencio. */
             if (confirm && data && (data.node_results !== undefined || data.partial !== undefined || data.resume_required)) {
                 renderNodeResults(box, data);
@@ -1052,8 +1174,10 @@
                 return;
             }
             if (data.ok) fetchState();
+            return data;
         } catch (e) {
             appendNote(box, t("requestFailed") + ": " + e, "text-danger");
+            return null;
         }
     }
 

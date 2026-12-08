@@ -1500,6 +1500,10 @@ async def save_note_for_scenario(scenario_name: str, request: Request, session: 
     if "user" in session:
         data = await request.json()
         notes = data["notes"]
+        from nebula.frontend.metrics import synthetic as demo_data
+
+        if demo_data.is_synthetic(scenario_name):
+            return JSONResponse({"status": "success", "synthetic": True})
         try:
             await save_notes(scenario_name, notes)
             return JSONResponse({"status": "success"})
@@ -1531,6 +1535,10 @@ async def get_notes_for_scenario(scenario_name: str, session: dict = Depends(get
         HTTPException: 403 Forbidden when the role cannot access the scenario.
     """
     await _require_scenario_access(session, scenario_name)
+    from nebula.frontend.metrics import synthetic as demo_data
+
+    if demo_data.is_synthetic(scenario_name):
+        return JSONResponse({"status": "success", "notes": "", "synthetic": True})
     notes_record = await get_notes(scenario_name)
     if notes_record:
         notes_data = dict(notes_record)
@@ -1560,6 +1568,12 @@ async def get_config_for_scenario(scenario_name: str, session: dict = Depends(ge
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Login required")
     scenario_name = _validate_scenario_name(scenario_name)
     await _require_scenario_access(session, scenario_name)
+
+    from nebula.frontend.metrics import synthetic as demo_data
+
+    if demo_data.is_synthetic(scenario_name):
+        return JSONResponse({"status": "success", "config": demo_data.config(scenario_name),
+                             "synthetic": True})
 
     json_path = os.path.join(os.environ.get("NEBULA_CONFIG_DIR"), scenario_name, "scenario.json")
 
@@ -2223,6 +2237,22 @@ async def nebula_dashboard(request: Request, session: dict = Depends(get_session
         scenarios = response.get("scenarios")
         scenario_running = response.get("scenario_running")
 
+        # Escenarios demo (opt-in con NEBULA_DEMO_DATA=1): se añaden solo a la
+        # tabla del dashboard y van marcados como sintéticos. No se inyectan en
+        # /platform/api/scenarios para que el agente SMAC no los consuma.
+        from nebula.frontend.metrics import synthetic as demo_data
+
+        try:
+            if demo_data.is_enabled():
+                scenarios = list(scenarios or []) + demo_data.dashboard_rows()
+                demo_data.ensure_event_logs(settings.log_dir)
+            else:
+                # Si se desactiva la demo, retira sus event files (solo los
+                # marcados) para no dejar runs sintéticos en TensorBoard.
+                demo_data.cleanup_event_logs(settings.log_dir)
+        except Exception:
+            pass
+
         if session["user"] not in user_data_store:
             user_data_store[session["user"]] = UserData()
 
@@ -2288,6 +2318,37 @@ async def nebula_dashboard_monitor(scenario_name: str, request: Request, session
     Raises:
         HTTPException: 401 Unauthorized for invalid path access.
     """
+    from nebula.frontend.metrics import synthetic as demo_data
+
+    if demo_data.is_synthetic(scenario_name):
+        demo_nodes = demo_data.monitor_nodes(scenario_name)
+        demo_scenario = demo_data.monitor_scenario(scenario_name)
+        if request.url.path == f"/platform/dashboard/{scenario_name}/monitor":
+            return templates.TemplateResponse(
+                "monitor.html",
+                {
+                    "request": request,
+                    "scenario_name": scenario_name,
+                    "scenario": demo_scenario,
+                    "nodes": [[node[k] for k in (
+                        "uid", "idx", "ip", "port", "role", "neighbors", "latitude",
+                        "longitude", "timestamp", "federation", "round",
+                        "scenario_name", "hash", "malicious", "status",
+                    )] for node in demo_nodes],
+                    "synthetic": True,
+                    "synthetic_label": demo_data.SYNTHETIC_LABEL,
+                    "user_logged_in": session.get("user"),
+                },
+            )
+        return JSONResponse({
+            "scenario_status": "synthetic",
+            "nodes": demo_nodes,
+            "scenario_name": scenario_name,
+            "title": demo_scenario["title"],
+            "description": demo_scenario["description"],
+            "synthetic": True,
+            "synthetic_label": demo_data.SYNTHETIC_LABEL,
+        })
     scenario = await get_scenario_by_name(scenario_name)
     if scenario:
         nodes_list = await list_nodes_by_scenario_name(scenario_name)
@@ -2686,6 +2747,16 @@ async def nebula_dashboard_statistics(request: Request, scenario_name: str = Non
     statistics_url = "/platform/statistics/"
     if scenario_name is not None:
         statistics_url += f"?smoothing=0&runFilter={scenario_name}"
+
+    from nebula.frontend.metrics import synthetic as demo_data
+
+    try:
+        if demo_data.is_enabled():
+            demo_data.ensure_event_logs(settings.log_dir)
+        else:
+            demo_data.cleanup_event_logs(settings.log_dir)
+    except Exception:
+        pass
 
     return templates.TemplateResponse(
         "statistics.html",
@@ -3152,18 +3223,28 @@ async def smac_api_metrics(session: dict = Depends(get_session)):
 def _metrics_service():
     """Build the metrics service from frontend settings."""
     from nebula.frontend.metrics import MetricsService
+    from nebula.frontend.metrics import synthetic as demo_data
 
     config_dir = settings.config_dir
     databases_dir = os.path.join(os.path.dirname((config_dir or "").rstrip("/")), "databases")
     if not os.path.isdir(databases_dir):
         databases_dir = None
-    return MetricsService(log_dir=settings.log_dir, databases_dir=databases_dir,
-                          config_dir=config_dir)
+    if demo_data.is_enabled():
+        try:
+            demo_data.ensure_database(databases_dir)
+        except Exception as exc:
+            logging.warning("synthetic | cannot persist demo metrics: %s", exc)
+    return MetricsService(
+        log_dir=settings.log_dir,
+        databases_dir=databases_dir,
+        config_dir=config_dir,
+    )
 
 
 async def _require_scenario_access(session: dict, scenario_id: str):
     """401 sin sesión, 400 id inválido, 403 sin permiso de rol."""
     from nebula.frontend.metrics import check_scenario_id
+    from nebula.frontend.metrics import synthetic as demo_data
 
     if "user" not in session:
         raise HTTPException(status_code=401)
@@ -3171,6 +3252,10 @@ async def _require_scenario_access(session: dict, scenario_id: str):
         check_scenario_id(scenario_id)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid scenario id")
+    # Los escenarios demo (NEBULA_DEMO_DATA=1) no existen en el controlador:
+    # cualquier usuario autenticado puede abrirlos para previsualizar la UI.
+    if demo_data.is_synthetic(scenario_id):
+        return
     if not await check_scenario_with_role(session.get("role"), scenario_id):
         raise HTTPException(status_code=403, detail="Scenario not allowed for this role")
 

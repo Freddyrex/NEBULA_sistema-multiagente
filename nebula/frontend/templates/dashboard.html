@@ -213,6 +213,47 @@
                                         </td>
                                         <td>
                                             <div class="d-flex flex-wrap justify-content-center gap-2">
+                                                {% if scenario.synthetic %}
+                                                <a href="{{ url_for('nebula_dashboard_monitor', scenario_name=scenario.name) }}"
+                                                    class="btn btn-sm btn-outline-dark" title="Monitor de demostración"
+                                                    aria-label="Open demo monitor for {{ scenario.name }}">
+                                                    <i class="fa fa-desktop" aria-hidden="true"></i>
+                                                </a>
+                                                <a href="{{ url_for('nebula_dashboard_statistics', scenario_name=scenario.name) }}"
+                                                    class="btn btn-sm btn-outline-dark" title="Métricas de demostración"
+                                                    aria-label="Open demo metrics for {{ scenario.name }}">
+                                                    <i class="fa fa-bar-chart" aria-hidden="true"></i>
+                                                </a>
+                                                <button id="note-btn-{{ scenario.name }}" title="Notas de demostración"
+                                                    aria-label="Edit demo note for {{ scenario.name }}"
+                                                    data-scenario-name="{{ scenario.name }}" data-synthetic="true"
+                                                    class="btn btn-sm btn-outline-dark">
+                                                    <i class="fa fa-sticky-note" aria-hidden="true"></i>
+                                                </button>
+                                                <button id="config-btn-{{ scenario.name }}" title="Configuración de demostración"
+                                                    aria-label="View demo configuration for {{ scenario.name }}"
+                                                    data-scenario-name="{{ scenario.name }}"
+                                                    class="btn btn-sm btn-outline-dark">
+                                                    <i class="fa fa-sliders" aria-hidden="true"></i>
+                                                </button>
+                                                <a href="{{ url_for('nebula_dashboard_smac_chat') }}?scenario={{ scenario.name }}"
+                                                    class="btn btn-sm btn-outline-dark" title="Chat SMAC de demostración"
+                                                    aria-label="Open demo SMAC chat for {{ scenario.name }}">
+                                                    <i class="fa fa-comments" aria-hidden="true"></i>
+                                                </a>
+                                                <button type="button" class="btn btn-sm btn-outline-dark" disabled
+                                                    title="La demo sintética no se ejecuta"
+                                                    aria-label="Relaunch unavailable for synthetic demo {{ scenario.name }}">
+                                                    <i class="fa fa-rotate-left" aria-hidden="true"></i>
+                                                </button>
+                                                <button type="button" class="btn btn-sm btn-outline-danger" disabled
+                                                    title="La demo integrada no se elimina desde el tablero"
+                                                    aria-label="Delete unavailable for synthetic demo {{ scenario.name }}">
+                                                    <i class="fa fa-trash" aria-hidden="true"></i>
+                                                </button>
+                                                <span class="badge bg-secondary-subtle text-secondary px-2 py-2"
+                                                    title="{{ scenario.synthetic_label }}">No ejecutado</span>
+                                                {% else %}
                                                 <a href="{{ url_for('nebula_dashboard_monitor', scenario_name=scenario.name) }}"
                                                     class="btn btn-sm btn-outline-dark" title="Monitor"
                                                     aria-label="Open monitor for {{ scenario.name }}">
@@ -272,6 +313,7 @@
                                                     <i class="fa fa-stop-circle" aria-hidden="true"></i>
                                                 </a>
                                                 {% endif %}
+                                                {% endif %}
                                             </div>
                                         </td>
                                     </tr>
@@ -283,6 +325,7 @@
                                                     aria-label="Notes for {{ scenario.name }}"></textarea>
                                                 <button id="save-note-{{ scenario.name }}"
                                                     data-scenario-name="{{ scenario.name }}"
+                                                    data-synthetic="{{ 'true' if scenario.synthetic else 'false' }}"
                                                     aria-label="Save note for {{ scenario.name }}"
                                                     class="btn btn-dark save-note-btn">
                                                     <i class="fa fa-save" aria-hidden="true"></i>

@@ -378,7 +378,8 @@ class SDFLAggregatorRoleBehavior(SDFLRoleMixin, AggregatorRoleBehavior):
         await self._send_reputation_model_update()
         await self._engine._waiting_model_updates()
         await self._send_global_model()
-        await self._transfer_leadership()
+        if self._config.participant.get("misc_args", {}).get("sdfl_leadership_rotation_enabled", True):
+            await self._transfer_leadership()
 
     async def _before_leadership_transfer(self, successor):
         await self._engine.mark_leadership_transfer_pending(successor)
@@ -606,17 +607,25 @@ class SDFLTrainerRoleBehavior(SDFLRoleMixin, TrainerRoleBehavior):
             logging.warning("SDFL trainer | No neighbors available to send TRAINER_UPDATE")
 
     async def _waiting_global_model(self):
-        # A trainer continues only after the aggregator's GLOBAL_MODEL is received or times out.
+        # A trainer must not increment its local round because a wall-clock
+        # timeout elapsed. Keep waiting until the global model arrives; if this
+        # participant is excluded, peers can finish after their update handler
+        # removes it from the expected set.
         timeout = self._config.participant["aggregator_args"]["aggregation_timeout"]
         logging.info(f"💤  Waiting global SDFL model in round {self._engine.round}.")
-        try:
-            await asyncio.wait_for(self._engine._global_model_received.wait(), timeout=timeout)
-            logging.info(
-                f"🤖  SDFL trainer | Global model received from "
-                f"{self._engine._global_model_source} in round {self._engine.round}"
-            )
-        except TimeoutError:
-            logging.exception(f"🤖  SDFL trainer | Timeout waiting global model in round {self._engine.round}")
+        while not self._engine._global_model_received.is_set():
+            try:
+                await asyncio.wait_for(self._engine._global_model_received.wait(), timeout=timeout)
+            except TimeoutError:
+                logging.warning(
+                    "SDFL round barrier | still waiting for GLOBAL_MODEL in round %s; "
+                    "the node will not advance without it",
+                    self._engine.round,
+                )
+        logging.info(
+            f"🤖  SDFL trainer | Global model received from "
+            f"{self._engine._global_model_source} in round {self._engine.round}"
+        )
 
 """                                                         ##############################
                                                             #       IDLE BEHAVIOR        #

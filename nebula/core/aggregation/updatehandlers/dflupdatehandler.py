@@ -118,7 +118,7 @@ class DFLUpdateHandler(UpdateHandler):
 
         # Lock to check if all updates received
         if self._round_updates_lock.locked():
-            self._round_updates_lock.release_async()
+            await self._round_updates_lock.release_async()
 
         self._notification = False
 
@@ -155,6 +155,8 @@ class DFLUpdateHandler(UpdateHandler):
 
         time_received = time.time()
         (model, weight, source, round, _) = await updt_received_event.get_event_data()
+        if not await self.is_current_round(round):
+            return
         if source in self._sources_expected:
             updt = Update(model, weight, source, round, time_received)
             await self._updates_storage_lock.acquire_async()
@@ -262,7 +264,7 @@ class DFLUpdateHandler(UpdateHandler):
         Returns:
             set: Missing node IDs.
         """
-        return self._missing_ones
+        return self._sources_expected.difference(self._sources_received).copy()
 
     async def notify_if_all_updates_received(self):
         """

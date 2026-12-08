@@ -73,6 +73,8 @@ _FALLBACK_THRESHOLDS: dict[str, Any] = {
     "byzantine_metrics": ["accuracy", "f1_macro"],
     "byzantine_window_rounds": 3,
     "byzantine_min_rounds": 2,
+    # Do not let the policy treat the initial state (round 0) as evidence.
+    "suggestion_min_rounds": 2,
     "overprovision_extra_rounds": 3,
 }
 
@@ -380,6 +382,14 @@ def suggest_architecture(
 
         total = _num(declared.get("total_rounds"))
         completed = _num(measured.get("rounds_completed"))
+        try:
+            min_action_rounds = max(1, int(th.get("min_rounds", 4)))
+        except (TypeError, ValueError):
+            min_action_rounds = 4
+        # A baseline at r0 is not a trend. Also wait for enough real rounds
+        # before turning a noisy first metric into an architectural change.
+        if completed is None or completed < min_action_rounds:
+            return [], []
         epochs = _num(declared.get("epochs"))
         acc_pts = _points(series, "accuracy")
         loss_pts = _points(series, "loss")
@@ -429,7 +439,10 @@ def suggest_architecture(
                     # the current round (+buffer) instead of inventing one.
                     conv = int(completed)
                 new_total = (conv if conv is not None else int(completed)) + int(ap["plateau_buffer"])
-                if new_total < int(total) and new_total >= 1:
+                # A plateau finding may lag the live round stream. Never offer
+                # a stop target that the scenario has already reached: such a
+                # proposal cannot save work and can pause training forever.
+                if new_total > int(completed) and new_total < int(total) and new_total >= 1:
                     _push({"kind": "rounds", "total_rounds": new_total,
                            "current_rounds": int(total)},
                           plateau[0].get("type", "accuracy_plateau"),
@@ -566,6 +579,16 @@ def suggest_from_findings(
         measured = measured if isinstance(measured, dict) else {}
         declared = declared if isinstance(declared, dict) else {}
         cd = cooldown if isinstance(cooldown, dict) else {}
+        completed = _suggest_num(measured.get("rounds_completed"))
+        try:
+            min_rounds = max(1, int(th.get("suggestion_min_rounds", 2)))
+        except (TypeError, ValueError):
+            min_rounds = 2
+        if completed is None or completed < min_rounds:
+            # No action and no "no conviene" verdict without observations.
+            # This prevents the agent from rejecting a hypothetical change
+            # in the initial round before the first evidence exists.
+            return [], []
         covered: set[str] = set()
 
         def _push(change: dict, trigger: str, title: str, finding: dict,
@@ -867,18 +890,39 @@ def suggest_aggregator(
         return None, cd
     if cd.get("in_cooldown"):
         return None, cd
+    try:
+        completed = None if rounds_completed is None else int(rounds_completed)
+        min_observed = max(1, int(th.get("suggestion_min_rounds", 2)))
+    except (TypeError, ValueError):
+        completed, min_observed = None, 2
+    if completed is None or completed < min_observed:
+        return None, cd
     items = [f for f in (findings or []) if isinstance(f, dict)]
     byz = [f for f in items if f.get("type") == "byzantine_suspected"]
     strag = [f for f in items if f.get("type") == "straggler"]
     target: str | None = None
     trigger_finding: dict | None = None
+    # A Byzantine action requires repeated outlier evidence over distinct
+    # rounds, even if an upstream/model-generated finding is malformed.
+    try:
+        min_byz_rounds = max(2, int(th.get("byzantine_min_rounds", 2)))
+    except (TypeError, ValueError):
+        min_byz_rounds = 2
+    byz = [f for f in byz if len({
+        int(e.get("round")) for e in (f.get("evidence") or [])
+        if isinstance(e, dict) and e.get("round") is not None
+    }) >= min_byz_rounds]
     if byz:
         target, trigger_finding = byz_target, byz[0]
     elif strag:
         target, trigger_finding = strag_target, strag[0]
     else:
         adverse = [f for f in items if f.get("type") in _ADVERSE_FINDING_TYPES]
-        if not adverse and current != clean_target:
+        try:
+            min_clean_rounds = max(min_observed, int(th.get("min_rounds", 4)))
+        except (TypeError, ValueError):
+            min_clean_rounds = max(min_observed, 4)
+        if completed >= min_clean_rounds and not adverse and current != clean_target:
             target = clean_target
     if target is None or target == current:
         return None, cd

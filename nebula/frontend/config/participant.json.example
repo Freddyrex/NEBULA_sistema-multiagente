@@ -205,6 +205,7 @@
   "misc_args": {
     "grace_time_connection": 10,
     "grace_time_start_federation": 10,
-    "leadership_ack_timeout": 20
+    "leadership_ack_timeout": 20,
+    "sdfl_leadership_rotation_enabled": true
   }
 }

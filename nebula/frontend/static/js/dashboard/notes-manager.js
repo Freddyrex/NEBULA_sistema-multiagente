@@ -7,7 +7,7 @@ const NotesManager = {
     bindEvents() {
         document.querySelectorAll('[id^=note-btn]').forEach(button => {
             button.addEventListener('click', () => {
-                this.toggleNotesRow(button.dataset.scenarioName);
+                this.toggleNotesRow(button.dataset.scenarioName, button.dataset.synthetic === 'true');
             });
         });
 
@@ -18,11 +18,16 @@ const NotesManager = {
         });
     },
 
-    async toggleNotesRow(scenarioName) {
+    async toggleNotesRow(scenarioName, synthetic = false) {
         const notesRow = document.getElementById(`notes-row-${scenarioName}`);
         const notesTextElement = document.getElementById(`notes-text-${scenarioName}`);
 
         if (notesRow.style.display === 'none') {
+            if (synthetic) {
+                notesTextElement.value = localStorage.getItem(`nebula:demo-note:${scenarioName}`) || '';
+                notesRow.style.display = '';
+                return;
+            }
             try {
                 const API = window.NebulaApi || {};
                 const url = API.dashboardNotes
@@ -48,6 +53,12 @@ const NotesManager = {
 
     async saveNotes(scenarioName) {
         const notesText = document.getElementById(`notes-text-${scenarioName}`).value;
+
+        if (document.getElementById(`save-note-${scenarioName}`)?.dataset.synthetic === 'true') {
+            localStorage.setItem(`nebula:demo-note:${scenarioName}`, notesText);
+            showAlert('success', 'Nota de demostración guardada en este navegador');
+            return;
+        }
 
         try {
             const API = window.NebulaApi || {};

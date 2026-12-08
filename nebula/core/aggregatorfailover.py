@@ -59,6 +59,18 @@ class AggregatorFailoverManager:
         self._decision_log = CognitiveDecisionLog(log_dir=log_dir, scenario_name=scenario_name)
 
     def _initial_aggregator(self) -> str | None:
+        # Every participant must name the leader using the address from the
+        # shared scenario topology. A server can bind to a container-local IP
+        # that differs from the address advertised to its peers.
+        if self.federation == "CFL":
+            servers = [
+                (not node.get("start", False), node_id, node["addr"])
+                for node_id, node in self.monitor.node_table.items()
+                if node.get("role") == "server" and node.get("addr")
+            ]
+            if servers:
+                return sorted(servers)[0][2]
+
         role = self.engine.rb.get_role_name(True)
         if role in ("aggregator", "server"):
             return self.engine.addr
@@ -118,7 +130,11 @@ class AggregatorFailoverManager:
             source = getattr(self.engine, "_global_model_source", None)
             if source and (self.term == 0 or not self.current_aggregator):
                 self.current_aggregator = source
-        if (
+        if self.federation == "CFL" and self.term == 0:
+            candidates = self._aggregator_candidates()
+            if candidates:
+                self.current_aggregator = sorted(candidates)[0][2]
+        elif (
             self.engine.rb.get_role_name(True) in ("aggregator", "server")
             and (self.term == 0 or not self.current_aggregator)
         ):
@@ -193,7 +209,41 @@ class AggregatorFailoverManager:
         self_node = self.monitor.nodes.get(self_id, {}) if self_id else {}
         if not self_node.get("neighbors"):
             candidates |= set(getattr(self.engine.cm, "connections", {}))
+
+        if self.federation == "CFL":
+            candidates = {
+                addr for addr in candidates
+                if self._cfl_candidate_reaches_all(addr)
+            }
         return candidates
+
+    def _cfl_candidate_reaches_all(self, candidate: str) -> bool:
+        """Only elect a CFL aggregator that every participant can reach.
+
+        A local probe table is not a federation-wide view in sparse topologies:
+        in a star, a leaf can see the hub but cannot contact another leaf.
+        Electing such a leaf creates different leaders at different nodes and
+        strands the round barrier. If topology metadata is missing, retain the
+        existing runtime candidate behavior.
+        """
+        nodes = self.monitor.node_table
+        if not nodes:
+            return True
+
+        candidate_id = self.monitor.addr_to_id.get(candidate)
+        if candidate_id is None:
+            return False
+
+        has_topology = any(node.get("neighbors") for node in nodes.values())
+        if not has_topology:
+            return True
+
+        for node_id, node in nodes.items():
+            if node.get("addr") == candidate:
+                continue
+            if candidate_id not in node.get("neighbors", set()):
+                return False
+        return True
 
     def _elect(self, failed_aggregator: str) -> str | None:
         candidates = self._candidates(failed_aggregator)
@@ -254,11 +304,12 @@ class AggregatorFailoverManager:
             recipients |= self._candidates(old)
         recipients.discard(self.engine.addr)
         self._last_announce = payload
-        self._announced_peers |= recipients & set(getattr(self.engine.cm, "connections", {}))
+        self._announced_peers.clear()
         for addr in recipients:
-            await self._send_control("recovery", payload, addr)
+            if await self._send_control("recovery", payload, addr):
+                self._announced_peers.add(addr)
 
-    async def _send_control(self, action: str, payload: dict, dest: str) -> None:
+    async def _send_control(self, action: str, payload: dict, dest: str) -> bool:
         try:
             message = self.engine.cm.create_message(
                 "control",
@@ -266,8 +317,10 @@ class AggregatorFailoverManager:
                 log=json.dumps(payload, separators=(",", ":")),
             )
             await self.engine.cm.send_message(dest, message)
+            return True
         except Exception as e:
             logging.debug(f"AFAS | cannot send {payload.get('afas')} to {dest}: {e}")
+            return False
 
     async def handle_control(self, source: str, message) -> None:
         try:
@@ -388,8 +441,8 @@ class AggregatorFailoverManager:
             await asyncio.sleep(0.3)
         if self.current_aggregator == self.engine.addr and self._last_announce:
             for addr in targets - self._announced_peers:
-                self._announced_peers.add(addr)
-                await self._send_control("recovery", self._last_announce, addr)
+                if await self._send_control("recovery", self._last_announce, addr):
+                    self._announced_peers.add(addr)
 
     async def _send_buffer(self, new_aggregator: str, term: int) -> None:
         try:

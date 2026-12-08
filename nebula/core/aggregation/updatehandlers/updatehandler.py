@@ -15,9 +15,42 @@ class UpdateHandler(ABC):
     ensuring they are properly stored, retrieved, and processed during the aggregation process.
     """
 
+    async def is_current_round(self, received_round: int) -> bool:
+        """Reject stale/future model updates when the engine exposes a round.
+
+        Counting an update from another round toward the current barrier can
+        make peers advance on different models, so it must not satisfy the
+        current aggregation round.
+        """
+        engine = getattr(getattr(self, "_aggregator", None), "engine", None)
+        get_round = getattr(engine, "get_round", None)
+        if not callable(get_round):
+            return True  # Keep isolated handler tests and legacy adapters usable.
+        try:
+            current_round = await get_round()
+            if current_round is None:
+                return False
+            matches = int(received_round) == int(current_round)
+        except Exception:
+            return False
+        if not matches:
+            import logging
+
+            logging.warning(
+                "Round barrier | discard update from round %s; local round is %s",
+                received_round, current_round,
+            )
+        return matches
+
     @abstractmethod
     async def init(self, config: dict):
         raise NotImplementedError
+
+    async def stop(self):
+        """Remove this handler's event callbacks when its aggregator is retired."""
+        manager = EventManager.get_instance()
+        await manager.unsubscribe_event(UpdateNeighborEvent, self.notify_federation_update)
+        await manager.unsubscribe_event(UpdateReceivedEvent, self.storage_update)
 
     @abstractmethod
     async def round_expected_updates(self, federation_nodes: set):

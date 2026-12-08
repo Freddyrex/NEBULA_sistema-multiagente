@@ -32,7 +32,13 @@ from nebula.controller.database import (
     scenario_set_status_to_finished,
 )
 from nebula.controller.http_helpers import remote_get, remote_post_form
-from nebula.utils import DockerUtils
+from nebula.utils import (
+    DockerUtils,
+    scenario_docker_network_name,
+    scenario_docker_network_prefix,
+    scenario_docker_participant_prefix,
+    scenario_docker_participant_user_prefix,
+)
 
 CONTROLLER_AUTH_ENV = "NEBULA_CONTROLLER_TOKEN"
 ALLOWED_ROLES = frozenset({"admin", "operator", "user"})
@@ -595,10 +601,31 @@ async def stop_scenario(
     """
 
     # ScenarioManagement.stop_participants(scenario_name)
-    DockerUtils.remove_containers_by_prefix(f"{os.environ.get('NEBULA_CONTROLLER_NAME')}_{username}-participant")
-    DockerUtils.remove_docker_network(
-        f"{(os.environ.get('NEBULA_CONTROLLER_NAME'))}_{str(username).lower()}-nebula-net-scenario"
+    from nebula.controller.scenarios import (
+        cancel_all_scenario_preparations,
+        cancel_scenario_preparation,
     )
+
+    if all:
+        cancel_all_scenario_preparations()
+    else:
+        cancel_scenario_preparation(scenario_name)
+
+    controller_name = os.environ.get("NEBULA_CONTROLLER_NAME", "nebula-controller")
+    if all:
+        DockerUtils.remove_containers_by_prefix(
+            scenario_docker_participant_user_prefix(controller_name, username)
+        )
+        DockerUtils.remove_docker_networks_by_prefix(
+            scenario_docker_network_prefix(controller_name, username)
+        )
+    else:
+        DockerUtils.remove_containers_by_prefix(
+            scenario_docker_participant_prefix(controller_name, username, scenario_name)
+        )
+        DockerUtils.remove_docker_network(
+            scenario_docker_network_name(controller_name, username, scenario_name)
+        )
     try:
         if all:
             scenario_set_all_status_to_finished()

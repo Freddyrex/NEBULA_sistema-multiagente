@@ -43,14 +43,31 @@ def _flat_series(n=6):
 
 
 def test_plateau_suggests_early_stop_with_savings():
-    sugg, rej = suggest_architecture([_plat_finding()], _flat_series(), _measured(), _declared())
+    # The suggested stop must still be ahead of the completed rounds.
+    sugg, rej = suggest_architecture(
+        [_plat_finding(conv=5)], _flat_series(), _measured(), _declared(),
+        thresholds={"architecture_policy": {"plateau_buffer": 2}},
+    )
     assert len(sugg) == 1
     s = sugg[0]
     assert s["kind"] == "propose_architecture_change"
-    assert s["params"]["change"] == {"kind": "rounds", "total_rounds": 4, "current_rounds": 10}
-    assert s["params"]["cost"]["compute"]["value"] == -120.0  # 6 rondas x 20s ahorradas
+    assert s["params"]["change"] == {"kind": "rounds", "total_rounds": 7, "current_rounds": 10}
+    assert s["params"]["cost"]["compute"]["value"] == -60.0  # 3 rondas x 20s ahorradas
     assert s["requires_confirm"] is True and s["auto"] is False
-    assert "Terminar en r4" in s["title"]
+    assert "Terminar en r7" in s["title"]
+
+
+def test_plateau_does_not_suggest_stop_after_target_round_was_passed():
+    measured = _measured()
+    measured["rounds_completed"] = 10
+    sugg, _ = suggest_architecture(
+        [_plat_finding(conv=7)], _flat_series(), measured, _declared(total=12)
+    )
+    assert not any(
+        s.get("params", {}).get("change", {}).get("kind") == "rounds"
+        and s["params"]["change"].get("total_rounds", 0) <= 10
+        for s in sugg
+    )
 
 
 def test_strong_improvement_suggests_extension():
@@ -98,6 +115,15 @@ def test_model_candidate_with_hypothesis_can_pass():
 def test_no_data_no_suggestions_no_crash():
     assert suggest_architecture([], {}, {}, {}) == ([], [])
     assert suggest_architecture(None) == ([], [])
+
+
+def test_round_zero_does_not_trigger_architecture_recommendations():
+    plateau = _plat_finding()
+    measured = _measured()
+    measured["rounds_completed"] = 0
+    sugg, rejected = suggest_architecture([plateau], _flat_series(), measured, _declared())
+    assert sugg == []
+    assert rejected == []
 
 
 def test_finished_run_defers_to_resume():

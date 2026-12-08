@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import os
 import time
@@ -139,6 +140,18 @@ def _guard_architecture_change(deps: SmacDeps, scenario: str, params: dict) -> t
     Never raises.
     """
     try:
+        change = (params or {}).get("change") or {}
+        if change.get("kind") == "rounds":
+            try:
+                target_rounds = int(change.get("total_rounds"))
+            except (TypeError, ValueError):
+                return False, "propuesta caducada: el objetivo de rondas no es válido"
+            completed = _rounds_completed_now(deps.log_dir, deps.databases_dir, scenario)
+            if completed is not None and target_rounds <= int(completed):
+                return False, (
+                    f"propuesta caducada: el objetivo r{target_rounds} ya fue alcanzado "
+                    f"(ronda completada actual: r{int(completed)})"
+                )
         from nebula.frontend.cost_model import validate_for_backend
         from nebula.frontend.exec_interpreter import load_thresholds
 
@@ -270,8 +283,28 @@ def _filter_action_proposals(actions: list[dict], deps: SmacDeps, scenario: str)
         if kind == "propose_new_simulation":
             params = _attach_batch_resume_checkpoint(deps, scenario, params)
             action["params"] = params
-        if kind == "propose_architecture_change":
-            ok, reason = _guard_architecture_change(deps, scenario, params)
+        if kind in ("select_aggregator", "propose_architecture_change"):
+            from nebula.frontend.exec_interpreter import load_thresholds
+
+            thresholds = load_thresholds()
+            try:
+                observed = _rounds_completed_now(deps.log_dir, deps.databases_dir, scenario)
+                configured_min = (
+                    thresholds.get("suggestion_min_rounds", 2)
+                    if kind == "select_aggregator"
+                    else thresholds.get("min_rounds", 4)
+                )
+                minimum = max(1, int(configured_min))
+            except (TypeError, ValueError):
+                observed, minimum = None, 2
+            if observed is None or observed < minimum:
+                ok = False
+                reason = (f"se requieren al menos {minimum} rondas completadas para sugerir este cambio; "
+                          f"evidencia actual: {observed if observed is not None else 'sin datos'}")
+            elif kind == "propose_architecture_change":
+                ok, reason = _guard_architecture_change(deps, scenario, params)
+            else:
+                ok, reason = True, ""
         elif kind == "propose_new_simulation":
             ok, reason = _guard_new_simulation(deps, scenario, params)
         else:
@@ -467,6 +500,35 @@ def _suggestion_ids(state: dict) -> tuple[list[str], list[str]]:
     return list(dict.fromkeys(sids)), list(dict.fromkeys(fids))
 
 
+def _pending_suggestion_cards(state: dict) -> list[dict]:
+    """Keep enough of each paused suggestion to render/retry it after a poll."""
+    cards: list[dict] = []
+    pools = list(state.get("suggestions", []) or [])
+    pools += list((state.get("architecture") or {}).get("suggestions", []) or [])
+    allowed = ("id", "kind", "params", "title", "reason", "evidence", "severity",
+               "requires_confirm", "auto")
+    for item in pools:
+        if not isinstance(item, dict):
+            continue
+        card = {key: item[key] for key in allowed if key in item}
+        if card.get("kind") and (card.get("title") or card.get("id")):
+            cards.append(card)
+    return cards[:5]
+
+
+def _suggestion_key(card: dict) -> str:
+    """Stable identity for a recommendation so an explicit resume dismisses it."""
+    kind = str(card.get("kind") or "").strip()
+    params = card.get("params")
+    if isinstance(params, dict) and params:
+        stable_params = {key: value for key, value in params.items() if key not in {"id", "round"}}
+        if stable_params:
+            return f"action:{kind}:{json.dumps(stable_params, sort_keys=True, default=str)}"
+    if card.get("id"):
+        return f"id:{card['id']}"
+    return f"title:{kind}:{str(card.get('title') or '').strip()}"
+
+
 def maybe_auto_pause(deps: SmacDeps, scenario: str, state: dict) -> bool:
     """Pause the simulation while adaptive suggestions are pending (Sprint 7+).
 
@@ -482,8 +544,12 @@ def maybe_auto_pause(deps: SmacDeps, scenario: str, state: dict) -> bool:
         from nebula.frontend.exec_interpreter import adaptive_flags
         from nebula.frontend.smac_chat import audit_event, auto_pause_status, execute_operator_action
 
-        titles = _suggestion_titles(state)
+        cards = _pending_suggestion_cards(state)
         status = auto_pause_status(deps.log_dir, scenario)
+        if not status.get("active"):
+            resolved = set(status.get("resolved_suggestion_keys", []) or [])
+            cards = [card for card in cards if _suggestion_key(card) not in resolved]
+        titles = [str(card.get("title") or card.get("id") or "") for card in cards]
         if not adaptive_flags(deps.config_dir, scenario).get("pause_on_suggestion", False):
             # Flag off: never pause on our behalf, but still clear a marker
             # left over from a previous run so we don't strand a resume.
@@ -518,6 +584,7 @@ def maybe_auto_pause(deps: SmacDeps, scenario: str, state: dict) -> bool:
                 return True
             audit_event(deps.log_dir, scenario, "smac-auto-pause", "auto_paused",
                         {"suggestions": titles[:5],
+                         "pending_suggestions": cards,
                          "suggestion_ids": sids[:20], "finding_ids": fids[:20],
                          "round": rnd,
                          "nodes_ok": result.get("nodes_ok", []),
@@ -525,11 +592,13 @@ def maybe_auto_pause(deps: SmacDeps, scenario: str, state: dict) -> bool:
             state["auto_paused"] = {"active": True, "reason": "sugerencias pendientes",
                                     "suggestions": titles[:5], "suggestion_ids": sids[:20],
                                     "finding_ids": fids[:20], "round": rnd}
+            state["pending_suggestions"] = cards
             return True
         if status.get("active"):
             # Suggestions can disappear from a transient panel snapshot. Keep
-            # the training paused until the operator explicitly decides.
+            # the training paused and restore their actionable cards for the UI.
             state["auto_paused"] = status
+            state["pending_suggestions"] = status.get("pending_suggestions", [])
             return False
         state["auto_paused"] = status
         return False
@@ -546,7 +615,8 @@ def clear_auto_pause(deps: SmacDeps, scenario: str, why: str) -> bool:
     try:
         from nebula.frontend.smac_chat import audit_event, auto_pause_status, execute_operator_action
 
-        if not auto_pause_status(deps.log_dir, scenario).get("active"):
+        status = auto_pause_status(deps.log_dir, scenario)
+        if not status.get("active"):
             return False
         result = execute_operator_action(
             deps.config_dir, scenario, "all", "pause", {"paused": False}
@@ -558,8 +628,12 @@ def clear_auto_pause(deps: SmacDeps, scenario: str, why: str) -> bool:
                          "nodes_failed": result.get("nodes_failed", []),
                          "detail": result.get("detail", "No se confirmó la reanudación en todos los nodos")})
             return False
+        resolved_cards = status.get("pending_suggestions", []) or []
         audit_event(deps.log_dir, scenario, "smac-auto-pause", "auto_resumed",
-                    {"why": why, "nodes_ok": result.get("nodes_ok", [])})
+                    {"why": why, "nodes_ok": result.get("nodes_ok", []),
+                     "resolved_suggestion_keys": [
+                         _suggestion_key(card) for card in resolved_cards if isinstance(card, dict)
+                     ]})
         return True
     except Exception:
         return False
@@ -926,6 +1000,19 @@ async def handle_ask(
     rid = _new_request_id(request_id)
     if not message:
         return 400, {"request_id": rid, "error": "Field 'message' is required"}
+    from nebula.frontend.metrics import synthetic as demo_data
+
+    if demo_data.is_synthetic(scenario):
+        return 200, {
+            "request_id": rid,
+            "reply": demo_data.chat_reply(scenario),
+            "actions": [],
+            "sources": [],
+            "model": "demo-synthetic",
+            "latency_ms": 0,
+            "degraded": True,
+            "synthetic": True,
+        }
     if not scenario:
         if not check_rate_limit(username):
             return 429, {
@@ -1162,6 +1249,11 @@ async def handle_analyze(deps: SmacDeps, session: dict, scenario: str) -> tuple[
     username = (session or {}).get("user", "?")
     if not scenario:
         return 400, {"error": "Field 'scenario' is required"}
+    from nebula.frontend.metrics import synthetic as demo_data
+
+    if demo_data.is_synthetic(scenario):
+        return 200, {"analysis": demo_data.analysis_text(scenario),
+                     "actions": [], "degraded": True, "synthetic": True}
     if not check_rate_limit(username):
         return 429, {"error": f"Rate limit exceeded ({RATE_LIMIT_PER_MIN} messages/min). Slow down."}
     state = get_panel_state(deps, scenario, username)
@@ -1208,6 +1300,10 @@ def handle_propose(
         role = require_role(session, ROLE_ADMIN, ROLE_OPERATOR)
     except PermissionError as e:
         return 403, {"error": str(e)}
+    from nebula.frontend.metrics import synthetic as demo_data
+
+    if demo_data.is_synthetic(scenario):
+        return 400, {"error": "Escenario de demostración sintético: no admite acciones."}
     if kind not in ACTION_KINDS or not scenario:
         return 400, {"error": "A valid 'kind' and 'scenario' are required"}
     normalized = _normalize_action_proposal(
@@ -1461,6 +1557,26 @@ async def handle_confirm(
     if record["kind"] in (
         "select_aggregator", "propose_architecture_change", "propose_new_simulation"
     ):
+        # The panel can display a proposal for several seconds. Revalidate
+        # architecture round targets at confirmation time so a live run cannot
+        # accept an early-stop action whose target it has already passed.
+        if record["kind"] == "propose_architecture_change":
+            ok, reason = _guard_architecture_change(
+                deps, record["scenario"], record.get("params") or {}
+            )
+            if not ok:
+                pop_pending_action(action_id)
+                audit_event(
+                    deps.log_dir, record["scenario"], username, "action_rejected",
+                    {"id": action_id, "kind": record.get("kind"),
+                     "params": record.get("params", {}), "reason": reason,
+                     "guard": "fresh-round-target"},
+                )
+                try:
+                    clear_auto_pause(deps, record["scenario"], f"confirm:{action_id}:stale")
+                except Exception:
+                    pass
+                return 200, {"ok": False, "stale": True, "detail": reason}
         pause_ok, pause_detail = _ensure_confirmed_pause(
             deps, record["scenario"], username, f"confirm:{action_id}"
         )

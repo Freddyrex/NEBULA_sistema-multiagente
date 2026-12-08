@@ -27,11 +27,13 @@ def _admin():
     return {"user": "op", "role": "admin"}
 
 
-def _state_with_suggestion():
+def _state_with_suggestion(algorithm="Krum", suggestion_id=None):
+    suggestion_id = suggestion_id or f"agg-{algorithm}-x"
     return {"scenario": "demo", "status": "running",
             "nodes": [{"idx": "0", "state": "running"}, {"idx": "1", "state": "running"}],
-            "suggestions": [{"id": "agg-Krum-x", "kind": "select_aggregator",
-                             "title": "Cambiar FedAvg → Krum"}],
+            "suggestions": [{"id": suggestion_id, "kind": "select_aggregator",
+                             "params": {"algorithm": algorithm, "node": "all"},
+                             "title": f"Cambiar FedAvg → {algorithm}"}],
             "architecture": {"suggestions": []}}
 
 
@@ -76,6 +78,8 @@ def test_pause_fires_once_per_suggestion_set(monkeypatch):
         events = [l["event"] for l in _audit(tmp)]
         assert events == ["auto_paused"]
         assert state["auto_paused"]["active"] is True
+        assert state["pending_suggestions"][0]["id"] == "agg-Krum-x"
+        assert _audit(tmp)[0]["payload"]["pending_suggestions"][0]["title"] == "Cambiar FedAvg → Krum"
         # segundo poll: sin duplicados
         assert maybe_auto_pause(deps, "demo", state) is False
         assert len(calls) == 1
@@ -94,9 +98,16 @@ def test_cleared_suggestion_does_not_resume_without_operator_decision(monkeypatc
         # La sugerencia puede desaparecer del snapshot; no reanuda sola.
         from nebula.frontend.smac_chat import audit_event
 
-        audit_event(tmp, "demo", "smac-auto-pause", "auto_paused", {"suggestions": ["x"]})
+        audit_event(
+            tmp, "demo", "smac-auto-pause", "auto_paused",
+            {"suggestions": ["Cambiar FedAvg → Krum"],
+             "pending_suggestions": [{"id": "agg-Krum-x", "kind": "select_aggregator",
+                                     "title": "Cambiar FedAvg → Krum",
+                                     "params": {"algorithm": "Krum"}}]},
+        )
         assert maybe_auto_pause(deps, "demo", state) is False
         assert state["auto_paused"]["active"] is True
+        assert state["pending_suggestions"][0]["id"] == "agg-Krum-x"
         assert calls == []
         assert [l["event"] for l in _audit(tmp)][-1] == "auto_paused"
         # Solo una decisión explícita envía la reanudación.
@@ -104,6 +115,23 @@ def test_cleared_suggestion_does_not_resume_without_operator_decision(monkeypatc
         assert clear_auto_pause(deps, "demo", "operator decision") is True
         assert calls == [("demo", "all", "pause", {"paused": False})]
         assert [l["event"] for l in _audit(tmp)][-1] == "auto_resumed"
+
+
+def test_legacy_pause_recovers_an_explicit_aggregator_card(monkeypatch):
+    _mock_operator(monkeypatch)
+    from nebula.frontend.smac_chat import audit_event, auto_pause_status
+
+    with tempfile.TemporaryDirectory() as tmp:
+        audit_event(
+            tmp, "demo", "smac-auto-pause", "auto_paused",
+            {"suggestions": ["Cambiar FedAvg → TrimmedMean"]},
+        )
+
+        status = auto_pause_status(tmp, "demo")
+
+        assert status["active"] is True
+        assert status["pending_suggestions"][0]["kind"] == "select_aggregator"
+        assert status["pending_suggestions"][0]["params"]["algorithm"] == "TrimmedMean"
 
 
 def test_manually_paused_nodes_are_untouched(monkeypatch):
@@ -139,12 +167,15 @@ def test_decision_resumes_after_accept_and_reject(monkeypatch):
                                     {"node": "all", "algorithm": "Krum"}, "x")
             st, out = asyncio.run(handle_confirm(deps, _admin(), rec["id"], True))
             assert st == 200 and out["ok"] is True
-            # la sugerencia sigue ahí: próximo poll vuelve a pausar; rechazar reanuda
-            maybe_auto_pause(deps, "demo", _state_with_suggestion())
+            # Una sugerencia ya aceptada no debe volver a pausar al persistir en el snapshot.
+            assert maybe_auto_pause(deps, "demo", _state_with_suggestion()) is False
+            # Una recomendación distinta todavía debe poder pausar y resolverse.
+            assert maybe_auto_pause(deps, "demo", _state_with_suggestion("Median")) is True
             _, rec2 = handle_propose(deps, _admin(), "demo", "select_aggregator",
                                      {"node": "all", "algorithm": "Median"}, "y")
             st2, out2 = asyncio.run(handle_confirm(deps, _admin(), rec2["id"], False))
             assert st2 == 200 and out2["ok"] is False
+            assert maybe_auto_pause(deps, "demo", _state_with_suggestion("Median")) is False
         finally:
             smac_api.execute_action = real
         params = [c[3] for c in calls]

@@ -35,6 +35,7 @@ MODEL_REGISTRY: dict[tuple[str, str], tuple[str, str, dict]] = {
     ("ADULTCENSUS", "MLP"): ("nebula.core.models.adultcensus.mlp", "AdultCensusModelMLP", {}),
     ("BREASTCANCER", "MLP"): ("nebula.core.models.breast_cancer.mlp", "BreastCancerModelMLP", {}),
     ("CIFAR10", "RESNET9"): ("nebula.core.models.cifar10.resnet", "CIFAR10ModelResNet", {"classifier": "resnet9"}),
+    ("CIFAR10", "MLP"): ("nebula.core.models.cifar10.mlp", "CIFAR10ModelMLP", {}),
     ("CIFAR10", "FASTERMOBILENET"): ("nebula.core.models.cifar10.fastermobilenet", "FasterMobileNet", {}),
     ("CIFAR10", "SIMPLEMOBILENET"): ("nebula.core.models.cifar10.simplemobilenet", "SimpleMobileNetV1", {}),
     ("CIFAR10", "CNN"): ("nebula.core.models.cifar10.cnn", "CIFAR10ModelCNN", {}),

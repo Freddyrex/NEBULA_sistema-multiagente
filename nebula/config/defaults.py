@@ -236,7 +236,7 @@ HIST_MAX_LEN: int = _env_int("NEBULA_HIST_MAX_LEN", 2000)
 # --- Frontend UI -----------------------------------------------------------------
 FRONTEND_POLL_MS: int = _env_int("NEBULA_FRONTEND_POLL_MS", 5000)
 COPY_RESET_MS: int = _env_int("NEBULA_COPY_RESET_MS", 1200)
-STATIC_VERSION: str = _env_str("NEBULA_STATIC_VERSION", "20261021")
+STATIC_VERSION: str = _env_str("NEBULA_STATIC_VERSION", "20261206")
 # Breakpoint dock/drawer compartido JS+CSS (§5.3). CSS usa
 # `@media (max-width: BREAKPOINT_DOCK-1px)`; JS usa `matchMedia`.
 BREAKPOINT_DOCK: int = _env_int("NEBULA_BREAKPOINT_DOCK", 1280)

@@ -79,9 +79,9 @@ class AggregationSelector(CognitiveAgent):
     On every ``AggregationEvent`` it evaluates the round context (received vs
     missing updates, blacklisted nodes, weight dispersion) with a
     deterministic rule set and emits a ``SELECT_AGGREGATOR`` command. The
-    command applies the selection by hot-swapping the engine aggregator
-    (``create_aggregator``) and passes the updates through untouched, so it
-    is safe regardless of the position it ends up in during arbitration.
+    command queues the selection for the next round boundary and passes the
+    updates through untouched. Replacing the aggregator while its round barrier
+    is active can strand peers on different rounds.
     When no engine is reachable (e.g. unit tests) the choice is recorded as
     an advisory belief instead.
     """
@@ -185,7 +185,12 @@ class AggregationSelector(CognitiveAgent):
             return 0
 
     async def _apply_selection(self, choice: str, updates: dict) -> dict:
-        """Hot-swap the engine aggregator and pass the updates through."""
+        """Queue an aggregator change for a safe round boundary.
+
+        Aggregation events are emitted while the engine's round lock is held.
+        The current aggregator is still responsible for completing this round,
+        so the selector must never replace it from inside this callback.
+        """
         await self.update_belief("current_algorithm", choice)
         engine = await self._engine()
         if engine is None:
@@ -194,16 +199,26 @@ class AggregationSelector(CognitiveAgent):
         try:
             previous = engine.config.participant["aggregator_args"]["algorithm"]
             if previous == choice:
+                if getattr(engine, "_pending_aggregator_algorithm", None):
+                    # A newer decision can cancel a change queued earlier in
+                    # this same round.
+                    engine._pending_aggregator_algorithm = None
+                    logging.info(
+                        "AggregationSelector | canceled pending aggregator change; keeping %s",
+                        choice,
+                    )
                 return updates
-            engine.config.participant["aggregator_args"]["algorithm"] = choice
-            from nebula.core.aggregation.aggregator import create_aggregator
-
-            new_aggregator = create_aggregator(config=engine.config, engine=engine)
-            await new_aggregator.init()
-            engine._aggregator = new_aggregator
-            logging.info(f"AggregationSelector | aggregator hot-swapped {previous} -> {choice}")
+            pending = getattr(engine, "_pending_aggregator_algorithm", None)
+            if pending == choice:
+                return updates
+            engine._pending_aggregator_algorithm = choice
+            logging.info(
+                "AggregationSelector | aggregator change queued for next round boundary: %s -> %s",
+                pending or previous,
+                choice,
+            )
         except Exception as e:
-            logging.warning(f"AggregationSelector | hot-swap to {choice} failed, keeping current: {e}")
+            logging.warning(f"AggregationSelector | could not queue {choice}, keeping current: {e}")
         return updates
 
     async def sa_component_actions(self):

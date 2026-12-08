@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import glob
 import hashlib
 import json
@@ -8,6 +9,7 @@ import os
 import re
 import shlex
 import shutil
+import threading
 import time
 from datetime import datetime
 from urllib.parse import quote
@@ -29,9 +31,50 @@ from nebula.core.datasets.fashionmnist.fashionmnist import FashionMNISTDataset
 from nebula.core.datasets.kddcup99.kddcup99 import KDDCUP99Dataset
 from nebula.core.datasets.mnist.mnist import MNISTDataset
 from nebula.core.utils.certificate import generate_ca_certificate, generate_certificate
-from nebula.utils import DockerUtils, FileUtils
+from nebula.utils import (
+    DockerUtils,
+    FileUtils,
+    scenario_docker_network_name,
+    scenario_docker_participant_name,
+)
 
 SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+_DATASET_INIT_LOCKS: dict[str, threading.Lock] = {}
+_DATASET_INIT_LOCKS_GUARD = threading.Lock()
+_SCENARIO_PREPARATION_GUARD = threading.Lock()
+_SCENARIOS_PREPARING_DATASETS: set[str] = set()
+_CANCELLED_SCENARIO_PREPARATIONS: set[str] = set()
+
+
+def cancel_scenario_preparation(scenario_name: str) -> None:
+    """Prevent a stopped scenario from starting nodes after dataset preparation."""
+    with _SCENARIO_PREPARATION_GUARD:
+        if scenario_name in _SCENARIOS_PREPARING_DATASETS:
+            _CANCELLED_SCENARIO_PREPARATIONS.add(scenario_name)
+
+
+def cancel_all_scenario_preparations() -> None:
+    """Prevent every in-progress dataset preparation from starting nodes."""
+    with _SCENARIO_PREPARATION_GUARD:
+        _CANCELLED_SCENARIO_PREPARATIONS.update(_SCENARIOS_PREPARING_DATASETS)
+
+
+def _scenario_preparation_cancelled(scenario_name: str) -> bool:
+    with _SCENARIO_PREPARATION_GUARD:
+        return scenario_name in _CANCELLED_SCENARIO_PREPARATIONS
+
+
+def _initialize_dataset_serially(dataset_name: str, dataset, scenario_name: str) -> bool:
+    """Initialize one dataset at a time to avoid concurrent cache downloads."""
+    with _DATASET_INIT_LOCKS_GUARD:
+        init_lock = _DATASET_INIT_LOCKS.setdefault(dataset_name, threading.Lock())
+
+    with init_lock:
+        if _scenario_preparation_cancelled(scenario_name):
+            return False
+        dataset.initialize_dataset()
+    return True
 
 
 def _safe_component(value: str) -> str:
@@ -1470,7 +1513,24 @@ class ScenarioManagement:
             raise ValueError(f"Dataset {dataset_name} not supported")
 
         logging.info(f"Splitting {dataset_name} dataset...")
-        await asyncio.to_thread(dataset.initialize_dataset)
+        with _SCENARIO_PREPARATION_GUARD:
+            _SCENARIOS_PREPARING_DATASETS.add(self.scenario_name)
+        try:
+            initialized = await asyncio.to_thread(
+                _initialize_dataset_serially, dataset_name, dataset, self.scenario_name
+            )
+        finally:
+            with _SCENARIO_PREPARATION_GUARD:
+                _SCENARIOS_PREPARING_DATASETS.discard(self.scenario_name)
+
+        if not initialized or _scenario_preparation_cancelled(self.scenario_name):
+            with _SCENARIO_PREPARATION_GUARD:
+                _CANCELLED_SCENARIO_PREPARATIONS.discard(self.scenario_name)
+            logging.info(
+                "Scenario %s was stopped during dataset preparation; participant nodes will not start",
+                self.scenario_name,
+            )
+            return
 
         logging.info(f"Splitting {dataset_name} dataset... Done")
 
@@ -1604,7 +1664,8 @@ class ScenarioManagement:
         logging.info("Starting nodes using Docker Compose...")
         logging.info(f"env path: {self.env_path}")
 
-        network_name = f"{os.environ.get('NEBULA_CONTROLLER_NAME')}_{str(self.user).lower()}-nebula-net-scenario"
+        controller_name = os.environ.get("NEBULA_CONTROLLER_NAME", "nebula-controller")
+        network_name = scenario_docker_network_name(controller_name, self.user, self.scenario_name)
 
         # Create the Docker network
         base = DockerUtils.create_docker_network(network_name)
@@ -1621,7 +1682,9 @@ class ScenarioManagement:
         container_ids = []
         for idx, node in enumerate(self.config.participants):
             image = _node_image
-            name = f"{os.environ.get('NEBULA_CONTROLLER_NAME')}_{self.user}-participant{node['device_args']['idx']}"
+            name = scenario_docker_participant_name(
+                controller_name, self.user, self.scenario_name, node["device_args"]["idx"]
+            )
 
             if node["device_args"]["accelerator"] == "gpu":
                 environment = {
@@ -1629,6 +1692,10 @@ class ScenarioManagement:
                     "NEBULA_LOGS_DIR": "/nebula/app/logs/",
                     "NEBULA_CONFIG_DIR": "/nebula/app/config/",
                     "NEBULA_CONTROLLER_TOKEN": os.environ.get("NEBULA_CONTROLLER_TOKEN", ""),
+                    "OMP_NUM_THREADS": os.environ.get("NEBULA_NODE_OMP_NUM_THREADS", "2"),
+                    "MKL_NUM_THREADS": os.environ.get("NEBULA_NODE_MKL_NUM_THREADS", "2"),
+                    "OPENBLAS_NUM_THREADS": os.environ.get("NEBULA_NODE_OPENBLAS_NUM_THREADS", "2"),
+                    "NUMEXPR_NUM_THREADS": os.environ.get("NEBULA_NODE_NUMEXPR_NUM_THREADS", "2"),
                 }
                 host_config = client.api.create_host_config(
                     binds=[f"{self.root_path}:/nebula", "/var/run/docker.sock:/var/run/docker.sock"],
@@ -1641,6 +1708,10 @@ class ScenarioManagement:
                     "NEBULA_LOGS_DIR": "/nebula/app/logs/",
                     "NEBULA_CONFIG_DIR": "/nebula/app/config/",
                     "NEBULA_CONTROLLER_TOKEN": os.environ.get("NEBULA_CONTROLLER_TOKEN", ""),
+                    "OMP_NUM_THREADS": os.environ.get("NEBULA_NODE_OMP_NUM_THREADS", "2"),
+                    "MKL_NUM_THREADS": os.environ.get("NEBULA_NODE_MKL_NUM_THREADS", "2"),
+                    "OPENBLAS_NUM_THREADS": os.environ.get("NEBULA_NODE_OPENBLAS_NUM_THREADS", "2"),
+                    "NUMEXPR_NUM_THREADS": os.environ.get("NEBULA_NODE_NUMEXPR_NUM_THREADS", "2"),
                 }
                 host_config = client.api.create_host_config(
                     binds=[f"{self.root_path}:/nebula", "/var/run/docker.sock:/var/run/docker.sock"],
@@ -1709,12 +1780,16 @@ class ScenarioManagement:
                 )
             except Exception as e:
                 logging.exception(f"Creating container {name}: {e}")
+                raise
 
             try:
                 client.api.start(container_id)
                 container_ids.append(container_id)
             except Exception as e:
                 logging.exception(f"Starting participant {name} error: {e}")
+                with contextlib.suppress(Exception):
+                    client.api.remove_container(container_id, force=True)
+                raise
             i += 1
 
     def start_nodes_process(self):

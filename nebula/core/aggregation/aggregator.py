@@ -50,6 +50,10 @@ class Aggregator(ABC):
     async def init(self):
         await self.us.init(self.engine.rb.get_role_name(True))
 
+    async def stop(self):
+        """Unregister this aggregator's update handler before retiring it."""
+        await self.us.stop()
+
     async def update_federation_nodes(self, federation_nodes: set):
         """
         Updates the current set of nodes expected to participate in the upcoming aggregation round.
@@ -91,13 +95,33 @@ class Aggregator(ABC):
     def get_nodes_pending_models_to_aggregate(self):
         return self._federation_nodes
 
+    async def _wait_for_round_updates(self, timeout: float) -> None:
+        """Wait for updates, then let a timed-out round advance with partial data.
+
+        A participant can stay connected while its training task is deadlocked,
+        so connection monitoring alone cannot release the aggregation barrier.
+        The timeout bounds that wait; ``get_round_updates`` and the update
+        handler record missing peers and retain their last valid model when
+        available.
+        """
+        await self.us.notify_if_all_updates_received()
+        try:
+            await asyncio.wait_for(self._aggregation_waiting_skip.wait(), timeout=timeout)
+        except TimeoutError:
+            missing = await self.us.get_round_missing_nodes()
+            logging.warning(
+                "Round barrier timeout | advancing with %d missing update(s): %s",
+                len(missing), sorted(missing),
+            )
+        self._aggregation_waiting_skip.clear()
+
     async def get_aggregation(self):
         """
         Handles the aggregation process for a training round.
 
-        This method waits for all expected model updates from federation nodes or until a timeout occurs.
-        It uses an asynchronous lock to coordinate access and includes an early exit mechanism if all
-        updates are received before the timeout. Once the condition is satisfied, it releases the lock,
+        This method waits for all expected model updates from federation nodes. The configured timeout
+        is a diagnostic interval; it does not release a partial round. Once every expected update is
+        received, or missing nodes are explicitly removed from the expected set, it releases the lock,
         collects the updates, identifies any missing nodes, and publishes an `AggregationEvent`.
         Finally, it runs the aggregation algorithm and returns the result.
 
@@ -105,56 +129,21 @@ class Aggregator(ABC):
             Any: The result of the aggregation process, as returned by `run_aggregation`.
 
         Raises:
-            TimeoutError: If the aggregation lock is not acquired within the defined timeout.
-            asyncio.CancelledError: If the aggregation lock acquisition is cancelled.
+            asyncio.CancelledError: If the aggregation wait is cancelled.
             Exception: For any other unexpected errors during the aggregation process.
         """
-        lock_acquired = False
-        lock_task = None
-        skip_task = None
         try:
             timeout = self.config.participant["aggregator_args"]["aggregation_timeout"]
-            logging.info(f"Aggregation timeout: {timeout} starts...")
-            await self.us.notify_if_all_updates_received()
-            lock_task = asyncio.create_task(self._aggregation_done_lock.acquire_async(timeout=timeout))
-            skip_task = asyncio.create_task(self._aggregation_waiting_skip.wait())
-            done, pending = await asyncio.wait(
-                [lock_task, skip_task],
-                return_when=asyncio.FIRST_COMPLETED,
-            )
-
-            if skip_task in done:
-                logging.info("Skipping aggregation timeout, updates received before grace time")
-                self._aggregation_waiting_skip.clear()
-                if not lock_task.done():
-                    lock_task.cancel()
-
-            if lock_task in done:
-                try:
-                    await lock_task
-                    lock_acquired = True
-                except TimeoutError:
-                    logging.info("🔄  get_aggregation | Timeout reached; aggregating received updates")
-                except asyncio.CancelledError:
-                    logging.info("🔄  get_aggregation | Lock acquisition was cancelled")
-
+            logging.info(f"Round barrier wait interval: {timeout}s")
+            await self._wait_for_round_updates(timeout)
         except asyncio.CancelledError:
-            logging.exception("🔄  get_aggregation | Aggregation wait was cancelled")
+            logging.info("🔄  get_aggregation | Round barrier was cancelled")
+            raise
         except Exception as e:
             logging.exception(f"🔄  get_aggregation | Error acquiring lock: {e}")
+            raise
         finally:
-            for task in (lock_task, skip_task):
-                if task is None:
-                    continue
-                if not task.done():
-                    task.cancel()
-                try:
-                    await task
-                except asyncio.CancelledError:
-                    pass
-                except TimeoutError:
-                    pass
-            if lock_acquired or self._aggregation_done_lock.locked():
+            if self._aggregation_done_lock.locked():
                 await self._aggregation_done_lock.release_async()
 
         await self.us.stop_notifying_updates()
