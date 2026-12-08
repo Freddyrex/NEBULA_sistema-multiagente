@@ -36,16 +36,16 @@ def test_enabled_marks_only_demo_ids(monkeypatch):
     assert synthetic.is_synthetic("demo_no_existe") is False
 
 
-def test_rows_shape_preserves_projection(monkeypatch):
+def test_rows_shape_preserves_six_node_metric_series(monkeypatch):
     monkeypatch.setenv("NEBULA_DEMO_DATA", "1")
     rows = synthetic.rows("demo_cifar10_sdfl")
     acc = [r for r in rows if r["metric"] == "accuracy"]
-    assert len(acc) == 12 * 3  # 12 rondas x 3 nodos
+    assert len(acc) == 12 * 6  # 12 rondas x 6 nodos
     per_round = {}
     for r in acc:
         per_round.setdefault(r["round"], []).append(r["value"])
     final = sum(per_round[12]) / len(per_round[12])
-    assert final == pytest.approx(0.680, abs=1e-9)
+    assert final == pytest.approx(0.505, abs=1e-9)
 
 
 def test_summary_is_labeled_and_writes_no_report(monkeypatch, tmp_path):
@@ -57,7 +57,7 @@ def test_summary_is_labeled_and_writes_no_report(monkeypatch, tmp_path):
     assert meta["synthetic"] is True
     assert meta["measured"] is False
     assert meta["rounds_completed"] == 12
-    assert payload["metrics"]["accuracy"]["final"] == pytest.approx(0.771, abs=1e-4)
+    assert payload["metrics"]["accuracy"]["final"] == pytest.approx(0.874, abs=1e-4)
     assert any("sintétic" in w.lower() for w in payload["warnings"])
     assert not (tmp_path / "logs" / "demo_fashionmnist_sdfl" / "NEBULA_final_report.md").exists()
 
@@ -68,7 +68,7 @@ def test_series_exposes_global_line(monkeypatch, tmp_path):
     rows, info = svc.series("demo_cifar10_dfl", "f1_macro")
     global_rows = [r for r in rows if r["scope"] == "global"]
     assert len(global_rows) == 12
-    assert global_rows[-1]["value"] == pytest.approx(0.700, abs=1e-6)
+    assert global_rows[-1]["value"] == pytest.approx(0.635, abs=1e-6)
     assert any("sintétic" in w.lower() for w in info["warnings"])
 
 
@@ -82,10 +82,10 @@ def test_disabled_service_does_not_serve_demo(monkeypatch, tmp_path):
 def test_monitor_config_and_chat_shapes(monkeypatch):
     monkeypatch.setenv("NEBULA_DEMO_DATA", "1")
     nodes = synthetic.monitor_nodes("demo_cifar10_sdfl")
-    assert [n["idx"] for n in nodes] == [0, 1, 2]
+    assert [n["idx"] for n in nodes] == [0, 1, 2, 3, 4, 5]
     assert all(n["scenario_name"] == "demo_cifar10_sdfl" for n in nodes)
     cfg = synthetic.config("demo_cifar10_sdfl")
-    assert cfg["n_nodes"] == 3 and cfg["agg_algorithm"] == "SDFL"
+    assert cfg["n_nodes"] == 6 and cfg["agg_algorithm"] == "SDFL"
     assert cfg["synthetic"] is True
 
     ctx = synthetic.chat_context("demo_fashionmnist_sdfl")
@@ -94,7 +94,7 @@ def test_monitor_config_and_chat_shapes(monkeypatch):
     assert ctx["metrics_summary"]["warnings"]
 
     reply = synthetic.chat_reply("demo_fashionmnist_sdfl")
-    assert "SINTÉTICO" in reply and "77.1%" in reply and "no" in reply.lower()
+    assert "SINTÉTICO" in reply and "87.4%" in reply and "no" in reply.lower()
     assert "sintétic" in synthetic.analysis_text("demo_fashionmnist_sdfl").lower()
 
 
@@ -107,7 +107,7 @@ def test_chat_context_is_intercepted(monkeypatch):
     state = build_panel_state(None, None, None, "demo_cifar10_dfl", "demo", "nebula")
     assert state["synthetic"] is True
     assert state["status"] == "completed"
-    assert len(state["nodes"]) == 3
+    assert len(state["nodes"]) == 6
     assert state["round"] == 12
 
 

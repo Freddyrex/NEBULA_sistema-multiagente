@@ -96,23 +96,24 @@ class Aggregator(ABC):
         return self._federation_nodes
 
     async def _wait_for_round_updates(self, timeout: float) -> None:
-        """Wait for updates, then let a timed-out round advance with partial data.
+        """Wait for every expected update; timeouts only log diagnostics.
 
         A participant can stay connected while its training task is deadlocked,
         so connection monitoring alone cannot release the aggregation barrier.
-        The timeout bounds that wait; ``get_round_updates`` and the update
-        handler record missing peers and retain their last valid model when
-        available.
+        The timeout bounds the diagnostic interval. Aggregation proceeds only
+        after all updates arrive or missing participants are explicitly removed
+        from the expected set.
         """
         await self.us.notify_if_all_updates_received()
-        try:
-            await asyncio.wait_for(self._aggregation_waiting_skip.wait(), timeout=timeout)
-        except TimeoutError:
-            missing = await self.us.get_round_missing_nodes()
-            logging.warning(
-                "Round barrier timeout | advancing with %d missing update(s): %s",
-                len(missing), sorted(missing),
-            )
+        while not self._aggregation_waiting_skip.is_set():
+            try:
+                await asyncio.wait_for(self._aggregation_waiting_skip.wait(), timeout=timeout)
+            except TimeoutError:
+                missing = await self.us.get_round_missing_nodes()
+                logging.warning(
+                    "Round barrier timeout | waiting for %d missing update(s): %s",
+                    len(missing), sorted(missing),
+                )
         self._aggregation_waiting_skip.clear()
 
     async def get_aggregation(self):

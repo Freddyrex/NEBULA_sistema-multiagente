@@ -149,7 +149,7 @@ def _plateau_digest():
                      "aggregator": "FedAvg", "dataset": "MNIST", "model": "MLP"},
         "metrics": {
             "accuracy": {"first": 0.6, "final": 0.802, "delta": 0.202,
-                         "best": {"round": 5, "value": 0.802}, "converged_at": 3,
+                         "best": {"round": 5, "value": 0.802}, "converged_at": 6,
                          "rounds_with_data": 6, "unit": "ratio", "ranking_final": [],
                          "outliers": [], "outlier_gap": 0.05},
             "round_time_s": {"first": 20.0, "final": 20.0, "delta": 0.0,
@@ -182,7 +182,7 @@ def test_e2e_finding_to_verified_result():
     declared = {"total_rounds": 10, "epochs": 1, "model": "MLP",
                 "dataset": "MNIST", "n_nodes": 3, "avg_neighbors": 2.0}
     sugg, _ = suggest_architecture(findings, series, measured, declared)
-    assert len(sugg) == 1 and sugg[0]["params"]["change"]["total_rounds"] == 4
+    assert len(sugg) == 1 and sugg[0]["params"]["change"]["total_rounds"] == 7
     assert sugg[0]["params"]["cost"]["compute"]["value"] < 0  # ahorro
     assert decide(sugg[0]["params"]["cost"], None)["worthwhile"] is True
 
